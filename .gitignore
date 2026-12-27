@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.coverage
+outputs/
+*.mp4
+*.avi
+*.pt
+*.onnx
+.DS_Store
+Thumbs.db
