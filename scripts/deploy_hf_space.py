@@ -115,44 +115,71 @@ def wait_for_space(api: Any, space_id: str, timeout_s: int = 900) -> str:
     raise TimeoutError(f"Timed out waiting for Space '{space_id}' to become RUNNING")
 
 
+def normalize_space_id(raw: str | None, username: str) -> str:
+    """Normalize HF_SPACE_ID (handles full URLs, leading slashes or bare Space names)."""
+    val = (raw or "").strip().strip("/")
+    for prefix in ("https://huggingface.co/spaces/", "http://huggingface.co/spaces/", "huggingface.co/spaces/", "spaces/"):
+        if val.lower().startswith(prefix):
+            val = val[len(prefix):].strip("/")
+    if not val:
+        return f"{username}/trace"
+    if "/" not in val:
+        return f"{username}/{val}"
+    return val
+
+
+def _emit_error(msg: str, token: str | None = None) -> None:
+    safe = msg.replace(token, "***") if token else msg
+    safe = " ".join(safe.splitlines())
+    print(f"::error::{safe}", flush=True)
+    print(f"[error] {safe}", file=sys.stderr, flush=True)
+
+
 def main() -> int:
     from huggingface_hub import HfApi
 
-    token = os.environ.get("HF_TOKEN") or None
+    token = (os.environ.get("HF_TOKEN") or "").strip() or None
     api = HfApi(token=token)
     try:
         who = api.whoami()
     except Exception as exc:
-        print(f"[error] Not authenticated with Hugging Face: {exc}", file=sys.stderr)
-        print("Run `hf auth login` locally or set HF_TOKEN in GitHub Actions secrets.", file=sys.stderr)
+        _emit_error(
+            f"Hugging Face authentication failed ({type(exc).__name__}: {exc}). "
+            "Verify HF_TOKEN is a valid Write token from https://huggingface.co/settings/tokens.",
+            token,
+        )
         return 1
 
     username = who["name"]
-    space_id = (os.environ.get("HF_SPACE_ID") or f"{username}/trace").strip()
-    print(f"[deploy] Authenticated as '{username}'. Target Space: {space_id}")
+    space_id = normalize_space_id(os.environ.get("HF_SPACE_ID"), username)
+    print(f"[deploy] Authenticated as '{username}'. Target Space: {space_id}", flush=True)
 
-    api.create_repo(repo_id=space_id, repo_type="space", space_sdk="docker", exist_ok=True)
+    try:
+        api.create_repo(repo_id=space_id, repo_type="space", space_sdk="docker", exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix="trace-hf-stage-") as tmp:
-        stage_dir = Path(tmp)
-        stage_workspace(stage_dir)
-        commit_sha = os.environ.get("GITHUB_SHA", "")[:8]
-        commit_msg = f"Deploy TRACE ({commit_sha})" if commit_sha else "Deploy TRACE"
-        print(f"[deploy] Uploading files to https://huggingface.co/spaces/{space_id} ...")
-        api.upload_folder(
-            folder_path=str(stage_dir),
-            repo_id=space_id,
-            repo_type="space",
-            commit_message=commit_msg,
-            delete_patterns=["*"],
-        )
+        with tempfile.TemporaryDirectory(prefix="trace-hf-stage-") as tmp:
+            stage_dir = Path(tmp)
+            stage_workspace(stage_dir)
+            commit_sha = os.environ.get("GITHUB_SHA", "")[:8]
+            commit_msg = f"Deploy TRACE ({commit_sha})" if commit_sha else "Deploy TRACE"
+            print(f"[deploy] Uploading files to https://huggingface.co/spaces/{space_id} ...", flush=True)
+            api.upload_folder(
+                folder_path=str(stage_dir),
+                repo_id=space_id,
+                repo_type="space",
+                commit_message=commit_msg,
+                delete_patterns=["*"],
+            )
 
-    print(f"[deploy] Upload complete: https://huggingface.co/spaces/{space_id}")
-    if os.environ.get("WAIT_FOR_LIVE", "1") != "0":
-        live_url = wait_for_space(api, space_id)
-        print(f"[deploy] VERIFIED PUBLIC URL: {live_url}")
-        print(f"[deploy] API DOCS URL:        {live_url}/docs")
-    return 0
+        print(f"[deploy] Upload complete: https://huggingface.co/spaces/{space_id}", flush=True)
+        if os.environ.get("WAIT_FOR_LIVE", "1") != "0":
+            live_url = wait_for_space(api, space_id)
+            print(f"[deploy] VERIFIED PUBLIC URL: {live_url}", flush=True)
+            print(f"[deploy] API DOCS URL:        {live_url}/docs", flush=True)
+        return 0
+    except Exception as exc:
+        _emit_error(f"Deployment to '{space_id}' failed ({type(exc).__name__}: {exc})", token)
+        return 1
 
 
 if __name__ == "__main__":
