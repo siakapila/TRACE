@@ -1,7 +1,7 @@
-"""Computer-vision control-room theme for TRACE.
+"""Warm editorial visual identity for TRACE.
 
-Flat matte charcoal/navy surfaces, crisp hairline borders, restrained teal/cyan
-accents and tabular monospace telemetry. No glows, no decorative gradients.
+Palette: soft cream canvas, warm ivory cards, burnt orange and rich amber accents,
+deep espresso ink, Fraunces display serif + Plus Jakarta Sans + IBM Plex Mono.
 """
 
 from __future__ import annotations
@@ -12,373 +12,428 @@ import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
 
-BG = "#0B1117"
-SIDEBAR_BG = "#0D141C"
-SURFACE = "#111821"
-SURFACE_ALT = "#16202C"
-BORDER = "#1F2B38"
-BORDER_STRONG = "#2E3F52"
-TEXT = "#E5ECF4"
-MUTED = "#8B9BB0"
-DIM = "#5C6D82"
+CREAM = "#FBF6EE"
+SAND = "#F4E9DA"
+SURFACE = "#FFFFFF"
+SURFACE_WARM = "#FDF9F3"
+BORDER = "#E7D9C6"
+BORDER_STRONG = "#D6C2A8"
 
-TEAL = "#14B8A6"
-TEAL_DARK = "#0D9488"
-TEAL_TINT = "rgba(20, 184, 166, 0.10)"
-CYAN = "#22D3EE"
-GREEN = "#10B981"
-AMBER = "#F59E0B"
-RED = "#EF4444"
+INK = "#231914"
+MUTED = "#6B594D"
+DIM = "#968274"
 
-# Matches annotator class colours in hex
+BURNT = "#C45418"
+BURNT_DARK = "#A3410E"
+AMBER = "#DF862A"
+AMBER_SOFT = "rgba(223, 134, 42, 0.14)"
+BURNT_SOFT = "rgba(196, 84, 24, 0.10)"
+
+SAGE = "#3F7D58"
+RED = "#B9382C"
+SLATE_BLUE = "#3B7197"
+
+# Compatibility aliases used by charts & views
+BG = CREAM
+TEXT = INK
+TEAL = BURNT
+CYAN = AMBER
+GREEN = SAGE
+
 CLASS_HEX = {
-    "person": "#20D4C3",
-    "car": "#F5B937",
-    "bicycle": "#4BD47D",
-    "motorcycle": "#F87D55",
-    "bus": "#B491EB",
-    "truck": "#50A8F0",
+    "person": "#D97724",
+    "car": "#3B7197",
+    "bicycle": "#3F7D58",
+    "motorcycle": "#C45418",
+    "bus": "#8B5E83",
+    "truck": "#7A6A58",
 }
 
-SERIES = ["#14B8A6", "#22D3EE", "#F59E0B", "#10B981", "#A78BFA", "#F87171", "#38BDF8", "#94A3B8"]
+SERIES = ["#C45418", "#DF862A", "#3F7D58", "#3B7197", "#8B5E83", "#A44A3F", "#B5832E", "#6B594D"]
 
 CSS = f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 html, body, [class*="css"], .stApp, button, input, textarea, select {{
-  font-family: 'IBM Plex Sans', -apple-system, 'Segoe UI', sans-serif !important;
+  font-family: 'Plus Jakarta Sans', -apple-system, 'Segoe UI', sans-serif !important;
+  color: {INK};
 }}
 .stApp {{
-  background-color: {BG};
+  background-color: {CREAM};
 }}
-#MainMenu, footer, [data-testid="stDecoration"] {{ display: none !important; }}
-header[data-testid="stHeader"] {{ background: transparent; height: 2.2rem; }}
-.block-container {{
-  padding-top: 1.25rem;
-  padding-bottom: 2.5rem;
-  max-width: 1460px;
-}}
+#MainMenu, footer, [data-testid="stDecoration"], [data-testid="collapsedControl"] {{ display: none !important; }}
+section[data-testid="stSidebar"] {{ display: none !important; }}
+header[data-testid="stHeader"] {{ background: transparent; height: 0.5rem; }}
 
-/* Sidebar */
-section[data-testid="stSidebar"] {{
-  background-color: {SIDEBAR_BG};
-  border-right: 1px solid {BORDER};
-}}
-section[data-testid="stSidebar"] .block-container {{
-  padding-top: 1.1rem;
-  padding-left: 1rem;
-  padding-right: 1rem;
+.block-container {{
+  padding-top: 1.4rem;
+  padding-bottom: 4rem;
+  padding-left: 2.6rem;
+  padding-right: 2.6rem;
+  max-width: 1380px;
 }}
 
 /* Typography */
-h1, h2, h3, h4 {{ color: {TEXT}; letter-spacing: -0.015em; font-weight: 600; }}
-p, li, label, .stMarkdown {{ color: {TEXT}; }}
+h1, h2, h3 {{
+  font-family: 'Fraunces', Georgia, serif !important;
+  color: {INK};
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}}
+p, li, label, .stMarkdown {{ color: {INK}; }}
 code {{
   font-family: 'IBM Plex Mono', monospace !important;
-  color: {CYAN};
-  background: {SURFACE};
+  color: {BURNT_DARK};
+  background: {SAND};
   border: 1px solid {BORDER};
-  padding: 0.08rem 0.3rem;
-  border-radius: 4px;
+  padding: 0.08rem 0.35rem;
+  border-radius: 5px;
+  font-size: 0.84em;
 }}
 
-/* Brand mark */
-.tr-brand {{
+/* Top editorial masthead */
+.ed-nav-wrap {{
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  padding-bottom: 0.9rem;
-  margin-bottom: 0.9rem;
+  justify-content: space-between;
+  padding-bottom: 1rem;
+  margin-bottom: 0.75rem;
   border-bottom: 1px solid {BORDER};
 }}
-.tr-mark {{
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  background: {SURFACE_ALT};
-  border: 1px solid {BORDER_STRONG};
+.ed-brand {{
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}}
+.ed-mark {{
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, {BURNT} 0%, {AMBER} 100%);
   display: grid;
   place-items: center;
+  box-shadow: 0 3px 10px rgba(196, 84, 24, 0.22);
 }}
-.tr-mark svg {{ width: 18px; height: 18px; }}
-.tr-wordmark {{
-  font-family: 'IBM Plex Mono', monospace !important;
-  font-weight: 600;
-  font-size: 1rem;
-  letter-spacing: 0.18em;
-  color: {TEXT};
-  line-height: 1.1;
+.ed-mark svg {{ width: 18px; height: 18px; }}
+.ed-wordmark {{
+  font-family: 'Fraunces', Georgia, serif !important;
+  font-weight: 700;
+  font-size: 1.32rem;
+  letter-spacing: 0.04em;
+  color: {INK};
+  line-height: 1;
 }}
-.tr-tagline {{
-  font-size: 0.72rem;
+.ed-tagline {{
+  font-size: 0.75rem;
   color: {MUTED};
   margin-top: 2px;
 }}
 
-/* Page header — restrained, technical */
-.tr-header {{
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding-bottom: 0.75rem;
-  margin-bottom: 1.15rem;
+/* Warm editorial hero banner (used sparingly & intentionally) */
+.ed-hero {{
+  background: linear-gradient(122deg, #AE4412 0%, #CC5E1A 52%, #E39236 100%);
+  border-radius: 18px;
+  padding: 2rem 2.3rem;
+  margin-bottom: 1.8rem;
+  color: #FFFBF5;
+  box-shadow: 0 12px 32px rgba(174, 68, 18, 0.16);
+}}
+.ed-hero-kicker {{
+  font-family: 'IBM Plex Mono', monospace !important;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 250, 242, 0.85);
+  margin-bottom: 0.45rem;
+}}
+.ed-hero-title {{
+  font-family: 'Fraunces', Georgia, serif !important;
+  font-size: 2.05rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #FFFFFF;
+  margin: 0 0 0.5rem 0;
+  letter-spacing: -0.02em;
+}}
+.ed-hero-sub {{
+  font-size: 0.96rem;
+  color: rgba(255, 248, 238, 0.92);
+  max-width: 680px;
+  line-height: 1.55;
+  margin: 0;
+}}
+
+/* Clean page header (when no hero banner) */
+.ed-header {{
+  margin: 0.4rem 0 1.6rem 0;
+  padding-bottom: 1rem;
   border-bottom: 1px solid {BORDER};
 }}
-.tr-title {{
-  font-size: 1.35rem;
-  font-weight: 600;
-  color: {TEXT};
-  margin: 0;
-  letter-spacing: -0.015em;
+.ed-kicker {{
+  font-family: 'IBM Plex Mono', monospace !important;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: {BURNT};
+  margin-bottom: 0.25rem;
 }}
-.tr-sub {{
-  font-size: 0.85rem;
+.ed-title {{
+  font-family: 'Fraunces', Georgia, serif !important;
+  font-size: 1.85rem;
+  font-weight: 600;
+  color: {INK};
+  margin: 0;
+  letter-spacing: -0.02em;
+}}
+.ed-sub {{
+  font-size: 0.92rem;
   color: {MUTED};
-  margin-top: 0.2rem;
+  margin-top: 0.35rem;
+  max-width: 720px;
+  line-height: 1.5;
 }}
 
 /* Section label */
-.tr-label {{
-  font-family: 'IBM Plex Mono', monospace !important;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: {MUTED};
-  margin: 0 0 0.5rem 0;
+.ed-label {{
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
+  margin: 0.2rem 0 0.7rem 0;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid {BORDER};
 }}
-.tr-label-sub {{
-  font-family: 'IBM Plex Sans', sans-serif !important;
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 400;
+.ed-label-main {{
+  font-family: 'Fraunces', Georgia, serif !important;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: {INK};
+}}
+.ed-label-sub {{
   font-size: 0.78rem;
-  color: {DIM};
+  color: {MUTED};
 }}
 
-/* Flat hairline telemetry strip */
-.tr-strip {{
+/* Editorial telemetry strip */
+.ed-strip {{
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  border: 1px solid {BORDER};
-  border-radius: 8px;
   background: {SURFACE};
+  border: 1px solid {BORDER};
+  border-radius: 14px;
   overflow: hidden;
-  margin: 0.75rem 0 1.1rem 0;
+  margin: 1rem 0 1.5rem 0;
+  box-shadow: 0 4px 16px rgba(120, 62, 18, 0.04);
 }}
-.tr-cell {{
-  padding: 0.75rem 0.95rem;
+.ed-cell {{
+  padding: 1rem 1.15rem;
   border-right: 1px solid {BORDER};
 }}
-.tr-cell:last-child {{ border-right: none; }}
-.tr-cell-k {{
+.ed-cell:last-child {{ border-right: none; }}
+.ed-cell-k {{
   font-family: 'IBM Plex Mono', monospace !important;
   font-size: 0.67rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   color: {MUTED};
 }}
-.tr-cell-v {{
-  font-family: 'IBM Plex Mono', monospace !important;
-  font-size: 1.35rem;
+.ed-cell-v {{
+  font-family: 'Fraunces', Georgia, serif !important;
+  font-size: 1.65rem;
   font-weight: 600;
-  color: {TEXT};
-  margin-top: 0.18rem;
+  color: {INK};
+  margin-top: 0.2rem;
   font-variant-numeric: tabular-nums;
+  line-height: 1.15;
 }}
-.tr-cell-v.accent {{ color: {TEAL}; }}
-.tr-cell-u {{
-  font-size: 0.78rem;
-  font-weight: 400;
+.ed-cell-v.accent {{ color: {BURNT}; }}
+.ed-cell-u {{
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  font-size: 0.82rem;
+  font-weight: 500;
   color: {MUTED};
-  margin-left: 0.2rem;
+  margin-left: 0.22rem;
 }}
-.tr-cell-h {{
-  font-size: 0.73rem;
+.ed-cell-h {{
+  font-size: 0.74rem;
   color: {DIM};
-  margin-top: 0.12rem;
+  margin-top: 0.18rem;
 }}
 
-/* Inline metadata bar */
-.tr-meta {{
+/* Inline metadata strip */
+.ed-meta {{
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 1.1rem;
+  gap: 0.4rem 1.25rem;
   font-family: 'IBM Plex Mono', monospace !important;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   color: {MUTED};
   background: {SURFACE};
   border: 1px solid {BORDER};
-  border-radius: 6px;
-  padding: 0.45rem 0.8rem;
-  margin-bottom: 0.75rem;
+  border-radius: 10px;
+  padding: 0.55rem 0.95rem;
+  margin-bottom: 1rem;
 }}
-.tr-meta span b {{
-  color: {TEXT};
-  font-weight: 500;
-}}
+.ed-meta span b {{ color: {INK}; font-weight: 600; }}
 
-/* Status dot & badges — flat, zero glow */
-.tr-status {{
+/* Status indicator */
+.ed-status {{
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
   font-family: 'IBM Plex Mono', monospace !important;
-  font-size: 0.75rem;
-  color: {TEXT};
+  font-size: 0.74rem;
+  color: {MUTED};
+  background: {SURFACE};
+  border: 1px solid {BORDER};
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
 }}
-.tr-dot {{
+.ed-dot {{
   width: 7px;
   height: 7px;
   border-radius: 50%;
   display: inline-block;
 }}
-.tr-dot.ok {{ background: {GREEN}; }}
-.tr-dot.bad {{ background: {RED}; }}
-.tr-dot.run {{ background: {AMBER}; }}
+.ed-dot.ok {{ background: {SAGE}; }}
+.ed-dot.bad {{ background: {RED}; }}
+.ed-dot.run {{ background: {BURNT}; }}
 
-.tr-badge {{
-  font-family: 'IBM Plex Mono', monospace !important;
-  font-size: 0.68rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 0.14rem 0.45rem;
-  border-radius: 4px;
-  border: 1px solid {BORDER_STRONG};
-  color: {MUTED};
-  background: {SURFACE_ALT};
-}}
-.tr-badge.completed {{ color: {GREEN}; border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.08); }}
-.tr-badge.failed {{ color: {RED}; border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.08); }}
-.tr-badge.processing, .tr-badge.queued {{ color: {AMBER}; border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.08); }}
-
-.tr-empty {{
-  border: 1px dashed {BORDER_STRONG};
-  border-radius: 8px;
-  padding: 2.5rem 1.5rem;
+.ed-empty {{
+  border: 1.5px dashed {BORDER_STRONG};
+  border-radius: 14px;
+  padding: 2.8rem 1.8rem;
   text-align: center;
-  background: {SURFACE};
+  background: {SURFACE_WARM};
 }}
-.tr-empty-t {{ color: {TEXT}; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.25rem; }}
-.tr-empty-s {{ color: {MUTED}; font-size: 0.84rem; max-width: 480px; margin: 0 auto; }}
-
-.tr-note {{
-  font-size: 0.78rem;
+.ed-empty-t {{
+  font-family: 'Fraunces', Georgia, serif !important;
+  color: {INK};
+  font-weight: 600;
+  font-size: 1.1rem;
+  margin-bottom: 0.35rem;
+}}
+.ed-empty-s {{
   color: {MUTED};
-  border-left: 2px solid {TEAL};
-  padding: 0.25rem 0 0.25rem 0.7rem;
-  margin: 0.5rem 0 0.75rem 0;
+  font-size: 0.88rem;
+  max-width: 500px;
+  margin: 0 auto;
+  line-height: 1.55;
 }}
 
-/* Sidebar navigation radio styled as clean flat list */
-section[data-testid="stSidebar"] div[role="radiogroup"] {{
-  gap: 0.2rem;
-}}
-section[data-testid="stSidebar"] div[role="radiogroup"] label {{
-  padding: 0.45rem 0.65rem;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  transition: background 0.12s ease, border-color 0.12s ease;
-}}
-section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {{
-  background: {SURFACE};
-  border-color: {BORDER};
+.ed-note {{
+  font-size: 0.82rem;
+  color: {MUTED};
+  border-left: 3px solid {AMBER};
+  background: {SURFACE_WARM};
+  padding: 0.55rem 0.9rem;
+  border-radius: 0 8px 8px 0;
+  margin: 0.75rem 0 1rem 0;
 }}
 
-/* Clean, easy-to-use flat buttons */
+.ed-alert {{
+  font-size: 0.85rem;
+  color: #7F1D1D;
+  border-left: 3px solid {RED};
+  background: #FEF2F2;
+  padding: 0.65rem 1rem;
+  border-radius: 0 10px 10px 0;
+  margin: 0.75rem 0 1rem 0;
+}}
+
+/* Buttons — warm editorial pill/rounded buttons */
 .stButton > button, .stDownloadButton > button {{
-  border-radius: 6px;
+  border-radius: 10px;
   border: 1px solid {BORDER_STRONG};
-  background-color: {SURFACE_ALT};
-  color: {TEXT};
-  font-weight: 500;
+  background-color: {SURFACE};
+  color: {INK};
+  font-weight: 600;
   font-size: 0.86rem;
-  padding: 0.48rem 0.9rem;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  padding: 0.52rem 1.05rem;
+  box-shadow: 0 1px 2px rgba(60, 30, 10, 0.04);
+  transition: all 0.14s ease;
 }}
 .stButton > button:hover, .stDownloadButton > button:hover {{
-  border-color: {TEAL};
-  background-color: #1B2836;
-  color: #FFFFFF;
+  border-color: {BURNT};
+  background-color: {SURFACE_WARM};
+  color: {BURNT_DARK};
 }}
 .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {{
-  background-color: {TEAL_DARK};
-  border: 1px solid {TEAL};
+  background-color: {BURNT};
+  border: 1px solid {BURNT};
   color: #FFFFFF;
-  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(196, 84, 24, 0.22);
 }}
 .stButton > button[kind="primary"]:hover, .stDownloadButton > button[kind="primary"]:hover {{
-  background-color: {TEAL};
-  border-color: {CYAN};
-  color: #061312;
+  background-color: {BURNT_DARK};
+  border-color: {BURNT_DARK};
+  color: #FFFFFF;
 }}
 
-/* Containers, tabs, uploader, media */
-[data-testid="stFileUploaderDropzone"] {{
-  background: {SURFACE};
-  border: 1px dashed {BORDER_STRONG};
-  border-radius: 8px;
-  padding: 0.85rem;
-}}
+/* Top nav button polish (secondary active vs passive) */
 div[data-testid="stVerticalBlockBorderWrapper"] {{
   border-color: {BORDER} !important;
   background: {SURFACE};
-  border-radius: 8px !important;
+  border-radius: 14px !important;
+  box-shadow: 0 4px 16px rgba(120, 62, 18, 0.04);
+}}
+[data-testid="stFileUploaderDropzone"] {{
+  background: {SURFACE_WARM};
+  border: 1.5px dashed {BORDER_STRONG};
+  border-radius: 12px;
+  padding: 1rem;
 }}
 .stTabs [data-baseweb="tab-list"] {{
-  gap: 0.25rem;
+  gap: 0.4rem;
   border-bottom: 1px solid {BORDER};
 }}
 .stTabs [data-baseweb="tab"] {{
-  height: 2.35rem;
-  padding: 0 0.85rem;
+  height: 2.5rem;
+  padding: 0 1rem;
   color: {MUTED};
-  font-size: 0.84rem;
+  font-size: 0.88rem;
   font-weight: 500;
   background: transparent;
 }}
 .stTabs [aria-selected="true"] {{
-  color: {TEXT} !important;
-  background: {TEAL_TINT};
-  border-radius: 6px 6px 0 0;
+  color: {BURNT_DARK} !important;
+  background: {BURNT_SOFT};
+  border-radius: 8px 8px 0 0;
+  font-weight: 600;
 }}
 .stTabs [data-baseweb="tab-highlight"] {{
-  background-color: {TEAL};
+  background-color: {BURNT};
 }}
 div[data-testid="stExpander"] details {{
   background: {SURFACE};
   border: 1px solid {BORDER};
-  border-radius: 6px;
+  border-radius: 12px;
 }}
 .stProgress > div > div > div > div {{
-  background-color: {TEAL};
+  background: linear-gradient(90deg, {BURNT}, {AMBER});
 }}
 [data-testid="stDataFrame"] {{
   border: 1px solid {BORDER};
-  border-radius: 6px;
+  border-radius: 12px;
   overflow: hidden;
+  background: {SURFACE};
 }}
 [data-testid="stImage"] img, video {{
-  border-radius: 6px;
+  border-radius: 12px;
   border: 1px solid {BORDER};
-  background: #05080D;
+  background: #1B1410;
+  box-shadow: 0 6px 24px rgba(70, 38, 16, 0.08);
 }}
 video {{
-  max-height: 68vh;
+  max-height: 66vh;
   object-fit: contain;
 }}
 </style>
 """
 
-LOGO_SVG = f"""<svg viewBox="0 0 24 24" fill="none" stroke="{TEAL}" stroke-width="1.9" stroke-linecap="square">
-<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
-<circle cx="12" cy="12" r="2.2" stroke="{CYAN}"/>
+LOGO_SVG = """<svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round">
+<path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/>
+<circle cx="12" cy="12" r="2.4" fill="#FFF7ED"/>
 </svg>"""
 
 
@@ -388,14 +443,14 @@ def apply_theme() -> None:
     template.layout = go.Layout(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=SURFACE,
-        font=dict(family="IBM Plex Sans, Segoe UI, sans-serif", color=MUTED, size=12),
+        font=dict(family="Plus Jakarta Sans, Segoe UI, sans-serif", color=MUTED, size=12),
         colorway=SERIES,
-        margin=dict(l=12, r=12, t=34, b=12),
-        xaxis=dict(gridcolor=BORDER, zerolinecolor=BORDER, linecolor=BORDER, tickcolor=BORDER),
-        yaxis=dict(gridcolor=BORDER, zerolinecolor=BORDER, linecolor=BORDER, tickcolor=BORDER),
-        legend=dict(bgcolor="rgba(0,0,0,0)", orientation="h", y=1.1, x=0),
-        hoverlabel=dict(bgcolor=SURFACE_ALT, bordercolor=BORDER_STRONG, font=dict(color=TEXT)),
-        title=dict(font=dict(color=TEXT, size=13)),
+        margin=dict(l=14, r=14, t=34, b=14),
+        xaxis=dict(gridcolor="#EFE5D8", zerolinecolor=BORDER, linecolor=BORDER, tickcolor=BORDER),
+        yaxis=dict(gridcolor="#EFE5D8", zerolinecolor=BORDER, linecolor=BORDER, tickcolor=BORDER),
+        legend=dict(bgcolor="rgba(0,0,0,0)", orientation="h", y=1.12, x=0, font=dict(color=INK)),
+        hoverlabel=dict(bgcolor=INK, bordercolor=BURNT, font=dict(color="#FFFBF5")),
+        title=dict(font=dict(family="Fraunces, Georgia, serif", color=INK, size=14)),
     )
     pio.templates["trace"] = template
     pio.templates.default = "trace"
@@ -407,63 +462,74 @@ def esc(value) -> str:
 
 def brand() -> str:
     return (
-        f'<div class="tr-brand"><div class="tr-mark">{LOGO_SVG}</div>'
-        '<div><div class="tr-wordmark">TRACE</div>'
-        '<div class="tr-tagline">Spatial Video Analytics</div></div></div>'
+        f'<div class="ed-brand"><div class="ed-mark">{LOGO_SVG}</div>'
+        '<div><div class="ed-wordmark">TRACE</div>'
+        '<div class="ed-tagline">Spatial Vision &amp; Live Tracking</div></div></div>'
     )
 
 
-def page_header(title: str, subtitle: str = "") -> None:
-    sub_html = f'<div class="tr-sub">{esc(subtitle)}</div>' if subtitle else ""
+def hero_banner(kicker: str, title: str, subtitle: str) -> None:
     st.markdown(
-        f'<div class="tr-header"><div><h1 class="tr-title">{esc(title)}</h1>{sub_html}</div></div>',
+        f'<div class="ed-hero">'
+        f'<div class="ed-hero-kicker">{esc(kicker)}</div>'
+        f'<div class="ed-hero-title">{esc(title)}</div>'
+        f'<p class="ed-hero-sub">{esc(subtitle)}</p>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def page_header(title: str, subtitle: str = "", kicker: str = "") -> None:
+    k_html = f'<div class="ed-kicker">{esc(kicker)}</div>' if kicker else ""
+    sub_html = f'<div class="ed-sub">{esc(subtitle)}</div>' if subtitle else ""
+    st.markdown(
+        f'<div class="ed-header">{k_html}<h1 class="ed-title">{esc(title)}</h1>{sub_html}</div>',
         unsafe_allow_html=True,
     )
 
 
 def panel_label(title: str, subtitle: str = "") -> None:
-    sub_html = f'<span class="tr-label-sub">{esc(subtitle)}</span>' if subtitle else ""
-    st.markdown(f'<div class="tr-label"><span>{esc(title)}</span>{sub_html}</div>', unsafe_allow_html=True)
+    sub_html = f'<span class="ed-label-sub">{esc(subtitle)}</span>' if subtitle else ""
+    st.markdown(
+        f'<div class="ed-label"><span class="ed-label-main">{esc(title)}</span>{sub_html}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def metric_strip(cells: list[tuple[str, str, str, str, bool]]) -> None:
-    """Render a compact horizontal strip of flat telemetry cells.
-
-    Each cell is ``(label, value, unit, hint, highlight)``.
-    """
     parts = []
     for label, value, unit, hint, highlight in cells:
-        cls = "tr-cell-v accent" if highlight else "tr-cell-v"
-        u_html = f'<span class="tr-cell-u">{esc(unit)}</span>' if unit else ""
-        h_html = f'<div class="tr-cell-h">{esc(hint)}</div>' if hint else ""
+        cls = "ed-cell-v accent" if highlight else "ed-cell-v"
+        u_html = f'<span class="ed-cell-u">{esc(unit)}</span>' if unit else ""
+        h_html = f'<div class="ed-cell-h">{esc(hint)}</div>' if hint else ""
         parts.append(
-            f'<div class="tr-cell"><div class="tr-cell-k">{esc(label)}</div>'
+            f'<div class="ed-cell"><div class="ed-cell-k">{esc(label)}</div>'
             f'<div class="{cls}">{esc(value)}{u_html}</div>{h_html}</div>'
         )
-    st.markdown(f'<div class="tr-strip">{"".join(parts)}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="ed-strip">{"".join(parts)}</div>', unsafe_allow_html=True)
 
 
 def meta_bar(items: list[tuple[str, str]]) -> None:
     body = "".join(f"<span>{esc(k)}: <b>{esc(v)}</b></span>" for k, v in items)
-    st.markdown(f'<div class="tr-meta">{body}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="ed-meta">{body}</div>', unsafe_allow_html=True)
 
 
 def empty_state(title: str, text: str) -> None:
     st.markdown(
-        f'<div class="tr-empty"><div class="tr-empty-t">{esc(title)}</div>'
-        f'<div class="tr-empty-s">{esc(text)}</div></div>',
+        f'<div class="ed-empty"><div class="ed-empty-t">{esc(title)}</div>'
+        f'<div class="ed-empty-s">{esc(text)}</div></div>',
         unsafe_allow_html=True,
     )
 
 
 def note(text: str) -> None:
-    st.markdown(f'<div class="tr-note">{esc(text)}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="ed-note">{esc(text)}</div>', unsafe_allow_html=True)
 
 
-def badge(status: str) -> str:
-    return f'<span class="tr-badge {esc(status)}">{esc(status)}</span>'
+def alert_box(text: str) -> None:
+    st.markdown(f'<div class="ed-alert">{esc(text)}</div>', unsafe_allow_html=True)
 
 
 def status_line(ok: bool, text: str, running: bool = False) -> str:
     cls = "run" if running else ("ok" if ok else "bad")
-    return f'<span class="tr-status"><span class="tr-dot {cls}"></span>{esc(text)}</span>'
+    return f'<span class="ed-status"><span class="ed-dot {cls}"></span>{esc(text)}</span>'

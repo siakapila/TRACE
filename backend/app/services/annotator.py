@@ -17,36 +17,36 @@ from app.models.schemas import is_alert_class
 from app.services.geometry import PointF
 from app.services.tracking import PERSON_CLASS_ID, Detection
 
-# Control-room BGR palette (charcoal + teal / cyan + distinct class colours)
-CHARCOAL = (28, 20, 13)       # #0D141C
-TEAL = (166, 184, 20)         # #14B8A6
-CYAN = (238, 211, 34)         # #22D3EE
-TEXT = (244, 236, 229)        # #E5ECF4
-MUTED = (176, 155, 139)       # #8B9BB0
-IN_COLOUR = (129, 185, 16)    # #10B981
-OUT_COLOUR = (68, 68, 239)    # #EF4444
+# Warm editorial BGR palette (deep espresso + burnt orange / amber + crisp class colours)
+CHARCOAL = (22, 26, 36)       # Warm espresso #241A16
+TEAL = (28, 108, 214)         # Burnt orange accent #D66C1C
+CYAN = (50, 152, 232)         # Warm amber #E89832
+TEXT = (242, 247, 252)        # Soft cream #FCF7F2
+MUTED = (165, 182, 202)       # Warm taupe
+IN_COLOUR = (98, 168, 82)     # Sage green
+OUT_COLOUR = (56, 66, 224)    # Terracotta red
 
 # Distinct, high-contrast BGR colours per class
-ALERT_RED = (68, 68, 245)  # High-contrast crimson for weapon / sharp-object detections
+ALERT_RED = (48, 52, 232)  # High-contrast crimson for weapon / sharp-object detections
 CLASS_COLOURS: dict[str, tuple[int, int, int]] = {
-    "person": (195, 212, 32),      # Crisp teal-cyan
-    "car": (55, 185, 245),         # Amber / gold
-    "bicycle": (125, 212, 75),     # Emerald green
-    "motorcycle": (85, 125, 248),  # Coral orange
-    "bus": (235, 145, 180),        # Soft violet
-    "truck": (240, 168, 80),       # Steel blue
-    "backpack": (220, 180, 120),   # Muted sky
-    "handbag": (210, 155, 200),    # Muted orchid
-    "suitcase": (180, 195, 150),   # Muted sage
+    "person": (46, 150, 235),      # Warm golden amber (#EB962E)
+    "car": (205, 155, 50),         # Slate azure (#329BCD)
+    "bicycle": (102, 178, 84),     # Editorial sage green (#54B266)
+    "motorcycle": (38, 96, 218),   # Burnt terracotta (#DA6026)
+    "bus": (188, 118, 172),        # Muted plum
+    "truck": (196, 146, 92),       # Warm steel
+    "backpack": (160, 178, 128),   # Olive mist
+    "handbag": (175, 140, 188),    # Dusty mauve
+    "suitcase": (140, 162, 180),   # Sand taupe
 }
 
 ZONE_COLOURS = [
-    (210, 195, 45),
-    (238, 211, 34),
-    (125, 212, 75),
-    (55, 185, 245),
-    (235, 145, 180),
-    (85, 125, 248),
+    (46, 150, 235),
+    (38, 96, 218),
+    (102, 178, 84),
+    (205, 155, 50),
+    (188, 118, 172),
+    (140, 162, 180),
 ]
 
 FONT = cv2.FONT_HERSHEY_SIMPLEX

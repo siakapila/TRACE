@@ -404,3 +404,67 @@ class FrameDebugResult(BaseModel):
     untracked_people: int
     detections: list[DebugDetection]
     image_b64: str
+
+
+# --------------------------------------------------------------------------- #
+# Live RTSP / Real-time monitoring
+# --------------------------------------------------------------------------- #
+class LiveStreamConfig(BaseModel):
+    source: str = Field(
+        "simulated",
+        min_length=1,
+        max_length=512,
+        description="RTSP URL (e.g. rtsp://127.0.0.1:8554/trace) or 'simulated' for built-in real-time feed",
+    )
+    detection_mode: Literal["person_only", "multi_class", "open_vocab"] = "multi_class"
+    classes: list[str] = Field(default_factory=lambda: list(DEFAULT_MULTI_CLASSES))
+    custom_classes: list[str] = Field(default_factory=lambda: list(DEFAULT_OPEN_VOCAB_CLASSES), max_length=25)
+    confidence: float = Field(0.25, ge=0.05, le=0.95)
+    iou: float = Field(0.5, ge=0.1, le=0.95)
+    imgsz: int = Field(640, ge=320, le=1280)
+    min_track_frames: int = Field(3, ge=1, le=120)
+    trail_length: int = Field(30, ge=0, le=200)
+    show_raw_detections: bool = False
+
+    def to_processing_config(self) -> ProcessingConfig:
+        return ProcessingConfig(
+            detection_mode=self.detection_mode,
+            classes=self.classes,
+            custom_classes=self.custom_classes,
+            confidence=self.confidence,
+            iou=self.iou,
+            imgsz=self.imgsz,
+            min_track_frames=self.min_track_frames,
+            trail_length=self.trail_length,
+            export_video=False,
+            show_raw_detections=self.show_raw_detections,
+        )
+
+
+class LiveHistoryPoint(BaseModel):
+    time_s: float
+    people: int
+    raw_people: int
+
+
+class LiveStreamStatus(BaseModel):
+    running: bool
+    state: Literal["idle", "connecting", "running", "reconnecting", "error"]
+    source: str = ""
+    source_kind: str = ""
+    model: str = ""
+    detection_mode: str = "multi_class"
+    classes: list[str] = Field(default_factory=list)
+    people_in_frame: int = 0
+    raw_people_in_frame: int = 0
+    confirmed_people: int = 0
+    unique_track_ids: int = 0
+    peak_people: int = 0
+    fps: float = 0.0
+    frames_processed: int = 0
+    uptime_s: float = 0.0
+    current_classes: dict[str, int] = Field(default_factory=dict)
+    total_class_detections: dict[str, int] = Field(default_factory=dict)
+    recent_alerts: list[AlertEvent] = Field(default_factory=list)
+    history: list[LiveHistoryPoint] = Field(default_factory=list)
+    error: str | None = None

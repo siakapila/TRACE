@@ -71,13 +71,16 @@ def _load_sample_bytes() -> bytes | None:
 
 def _detection_panel(is_sample: bool, high_res: bool = False) -> dict:
     t.panel_label("Detection Mode")
+    mode_opts = [
+        "Person tracking (YOLO11n)",
+        "Multi-class COCO (YOLO11n)",
+        "Weapons & Custom Objects (YOLO-World)",
+    ]
+    pref_idx = {"person_only": 0, "multi_class": 1, "open_vocab": 2}.get(st.session_state.get("pref_mode", "multi_class"), 1)
     mode_label = st.radio(
         "Detection mode",
-        [
-            "Person tracking (YOLO11n)",
-            "Multi-class COCO (YOLO11n)",
-            "Weapons & Custom Objects (YOLO-World)",
-        ],
+        mode_opts,
+        index=pref_idx,
         label_visibility="collapsed",
         help="YOLO11n handles fast person tracking and standard COCO objects (including knife & scissors). "
              "YOLO-World adds open-vocabulary detection for custom classes like gun, pistol, nail cutter, or blade.",
@@ -121,13 +124,13 @@ def _detection_panel(is_sample: bool, high_res: bool = False) -> dict:
 
     st.markdown("<div style='height:0.4rem'></div>", unsafe_allow_html=True)
     t.panel_label("Parameters")
-    default_imgsz = 480 if is_sample else (960 if (high_res and detection_mode != "open_vocab") else 640)
+    default_imgsz = 480 if is_sample else (960 if (high_res and detection_mode != "open_vocab") else int(st.session_state.get("pref_imgsz", 640)))
     c1, c2 = st.columns(2)
     conf = c1.slider(
         "Confidence",
         0.10,
         0.90,
-        0.25,
+        float(st.session_state.get("pref_conf", 0.25)),
         0.05,
         help="0.25 catches entering/distant people earlier; raise to 0.35–0.45 if you see false positives.",
     )
@@ -262,7 +265,7 @@ def _submit_and_monitor(client: TraceClient, filename: str, data: bytes, config:
         )
         if job["status"] == "completed":
             st.session_state["selected_job"] = job_id
-            st.session_state["pending_nav"] = "Results"
+            st.session_state["pending_nav"] = "Analytics"
             st.rerun()
         if job["status"] == "failed":
             st.error(f"Processing failed: {job.get('error')}")
@@ -272,8 +275,9 @@ def _submit_and_monitor(client: TraceClient, filename: str, data: bytes, config:
 
 def render(client: TraceClient, api_ok: bool) -> None:
     t.page_header(
-        "New Analysis",
-        "Load a video, choose person-only or multi-class YOLO detection, and configure optional spatial overlays.",
+        "Video Analysis",
+        "Upload recorded MP4, AVI, or MOV footage — or use the built-in sample clip — to run full YOLO + ByteTrack tracking, occupancy zones, heatmaps, and H.264 annotated export.",
+        kicker="Recorded Footage Pipeline",
     )
 
     left, right = st.columns([1.8, 1], gap="large")

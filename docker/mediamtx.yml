@@ -1,0 +1,11 @@
+# Minimal MediaMTX configuration for TRACE simulated RTSP CCTV stream
+logLevel: warn
+rtspAddress: :8554
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+
+paths:
+  trace:
+    source: publisher

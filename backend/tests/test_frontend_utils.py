@@ -40,4 +40,4 @@ def test_frontend_modules_import_cleanly():
     import api_client  # noqa: F401
     import charts  # noqa: F401
     import theme  # noqa: F401
-    from views import analyze, history, results  # noqa: F401
+    from views import analyze, history, live, results, settings_history  # noqa: F401

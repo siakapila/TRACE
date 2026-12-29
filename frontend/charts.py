@@ -38,7 +38,7 @@ def scene_figure(source: str, img_w: int, img_h: int, x_extent: float, y_extent:
     fig.update_layout(
         height=height,
         margin=dict(l=0, r=0, t=4, b=0),
-        plot_bgcolor="#05080D",
+        plot_bgcolor="#1B1410",
         showlegend=False,
         dragmode=False,
     )

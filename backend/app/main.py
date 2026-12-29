@@ -18,6 +18,7 @@ from app.core.exceptions import TraceError
 from app.core.logging import configure_logging
 from app.models.schemas import ProcessingConfig
 from app.services.jobs import JobManager
+from app.services.live_stream import LiveStreamManager
 from app.services.pipeline import VideoAnalyzer
 from app.services.tracking import YoloByteTracker
 
@@ -60,8 +61,10 @@ def create_app(settings: Settings | None = None, job_manager: JobManager | None 
     async def lifespan(app: FastAPI):
         app.state.settings = settings
         app.state.job_manager = job_manager or build_job_manager(settings)
+        app.state.live_manager = LiveStreamManager(app.state.job_manager.analyzer.tracker_factory)
         logger.info("TRACE API ready (device=%s, data=%s)", settings.device, settings.data_dir)
         yield
+        app.state.live_manager.stop()
         app.state.job_manager.shutdown()
 
     app = FastAPI(

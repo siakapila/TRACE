@@ -122,6 +122,39 @@ def test_debug_frame_endpoint(client, video_path):
     assert len(body["image_b64"]) > 500
 
 
+def test_live_stream_endpoints_reject_invalid_source_and_run_simulated(client, video_path, monkeypatch):
+    # Reject invalid source scheme
+    bad = client.post("/api/v1/live/start", json={"source": "ftp://invalid"})
+    assert bad.status_code == 400
+
+    # Use our local synthetic test video for deterministic simulated live monitoring
+    from app.services import live_stream
+
+    monkeypatch.setattr(live_stream, "_probe_rtsp", lambda *a, **kw: False)
+    monkeypatch.setattr(live_stream, "_ensure_sample_video", lambda: video_path)
+
+    started = client.post("/api/v1/live/start", json={"source": "simulated", "detection_mode": "multi_class"})
+    assert started.status_code == 200, started.text
+    assert started.json()["running"] is True
+
+    deadline = time.time() + 10
+    st = {}
+    while time.time() < deadline:
+        st = client.get("/api/v1/live/status").json()
+        if st["frames_processed"] >= 2:
+            break
+        time.sleep(0.1)
+    assert st["state"] == "running" and st["frames_processed"] >= 2
+    assert st["people_in_frame"] == 2
+
+    frame_resp = client.get("/api/v1/live/frame.jpg")
+    assert frame_resp.status_code == 200 and frame_resp.headers["content-type"] == "image/jpeg"
+    assert len(frame_resp.content) > 500
+
+    stopped = client.post("/api/v1/live/stop").json()
+    assert stopped["running"] is False and stopped["state"] == "idle"
+
+
 def test_inspect_endpoint(client, tmp_path):
     path = make_video(tmp_path / "clip.avi", frames=12)
     with open(path, "rb") as fh:

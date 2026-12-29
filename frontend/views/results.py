@@ -309,9 +309,9 @@ def _render_analytics_tab(res: dict[str, Any]) -> None:
                     y=df_ts["people"],
                     mode="lines",
                     name="People in frame",
-                    line=dict(color=t.TEAL, width=2.2),
+                    line=dict(color=t.BURNT, width=2.4),
                     fill="tozeroy",
-                    fillcolor="rgba(20,184,166,0.10)",
+                    fillcolor="rgba(196,84,24,0.10)",
                     hovertemplate="t=%{x:.1f}s · %{y} people<extra></extra>",
                 )
             )
@@ -619,7 +619,7 @@ def _render_debug_tab(client: TraceClient, job_id: str, res: dict[str, Any]) -> 
 
 def render(client: TraceClient, api_ok: bool) -> None:
     if not api_ok:
-        t.page_header("Results")
+        t.page_header("Analytics", kicker="Spatial Intelligence")
         t.empty_state("API offline", "Start the backend service to inspect results.")
         return
 
@@ -631,8 +631,8 @@ def render(client: TraceClient, api_ok: bool) -> None:
 
     completed = [j for j in jobs if j["status"] == "completed"]
     if not completed:
-        t.page_header("Results")
-        t.empty_state("No completed jobs", "Run an analysis from 'New Analysis' to view annotated video and metrics here.")
+        t.page_header("Analytics", kicker="Spatial Intelligence")
+        t.empty_state("No completed analyses yet", "Run a clip from Video Analysis to inspect annotated playback, heatmaps, and occupancy charts here.")
         return
 
     ids = [j["job_id"] for j in completed]
@@ -645,7 +645,7 @@ def render(client: TraceClient, api_ok: bool) -> None:
 
     h_left, h_right = st.columns([2, 1.1], vertical_alignment="bottom")
     with h_left:
-        t.page_header("Results")
+        t.page_header("Analytics", kicker="Spatial Intelligence")
     with h_right:
         chosen = st.selectbox("Select job", ids, index=ids.index(selected), format_func=lambda jid: labels[jid])
         if chosen != selected:

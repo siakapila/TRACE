@@ -6,21 +6,24 @@ import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import ValidationError
 
 from app.core.config import ALLOWED_VIDEO_EXTENSIONS, Settings
-from app.core.exceptions import InvalidVideoError, TraceError, UploadTooLargeError
+from app.core.exceptions import ArtifactNotFoundError, InvalidVideoError, TraceError, UploadTooLargeError
 from app.models.schemas import (
     AnalyticsResult,
     FrameDebugResult,
     HealthResponse,
     JobRecord,
+    LiveStreamConfig,
+    LiveStreamStatus,
     ProcessingConfig,
     VideoMetadata,
 )
 from app.services.debug_frame import inspect_frame
 from app.services.jobs import JobManager
+from app.services.live_stream import LiveStreamManager
 from app.services.tracking import resolve_weights
 from app.services.video_io import probe_video
 
@@ -36,6 +39,10 @@ def get_settings(request: Request) -> Settings:
 
 def get_jobs(request: Request) -> JobManager:
     return request.app.state.job_manager
+
+
+def get_live(request: Request) -> LiveStreamManager:
+    return request.app.state.live_manager
 
 
 def _extension(filename: str | None) -> str:
@@ -182,3 +189,42 @@ def debug_job_frame(
 @router.delete("/jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["jobs"])
 def delete_job(job_id: str, jobs: JobManager = Depends(get_jobs)) -> None:
     jobs.delete(job_id)
+
+
+# --------------------------------------------------------------------------- #
+# Live RTSP / Real-time monitoring
+# --------------------------------------------------------------------------- #
+@router.post("/live/start", response_model=LiveStreamStatus, tags=["live"])
+def start_live_stream(
+    config: LiveStreamConfig,
+    live: LiveStreamManager = Depends(get_live),
+) -> LiveStreamStatus:
+    """Start real-time YOLO + ByteTrack monitoring on an RTSP URL or simulated feed."""
+    return live.start(config)
+
+
+@router.post("/live/stop", response_model=LiveStreamStatus, tags=["live"])
+def stop_live_stream(live: LiveStreamManager = Depends(get_live)) -> LiveStreamStatus:
+    """Stop active live stream monitoring."""
+    return live.stop()
+
+
+@router.get("/live/status", response_model=LiveStreamStatus, tags=["live"])
+def live_stream_status(live: LiveStreamManager = Depends(get_live)) -> LiveStreamStatus:
+    """Return current live counts, FPS, class breakdown, alerts and rolling history."""
+    return live.status()
+
+
+@router.get("/live/frame.jpg", tags=["live"])
+def live_stream_frame(live: LiveStreamManager = Depends(get_live)) -> Response:
+    """Return the latest annotated JPEG frame from the active live stream."""
+    frame = live.latest_frame()
+    if frame is None:
+        raise ArtifactNotFoundError("No live frame available yet.")
+    return Response(content=frame, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/live/stream.mjpg", tags=["live"])
+def live_stream_mjpeg(live: LiveStreamManager = Depends(get_live)) -> StreamingResponse:
+    """Continuous MJPEG stream of annotated live frames."""
+    return StreamingResponse(live.mjpeg_stream(), media_type="multipart/x-mixed-replace; boundary=frame")

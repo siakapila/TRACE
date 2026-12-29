@@ -79,3 +79,19 @@ class TraceClient:
 
     def delete(self, job_id: str) -> None:
         self._request("DELETE", f"/jobs/{job_id}")
+
+    # Live RTSP / Real-time monitoring
+    def live_start(self, config: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", "/live/start", json=config, timeout=30).json()
+
+    def live_stop(self) -> dict[str, Any]:
+        return self._request("POST", "/live/stop", timeout=15).json()
+
+    def live_status(self) -> dict[str, Any]:
+        return self._request("GET", "/live/status", timeout=5).json()
+
+    def live_frame(self) -> bytes | None:
+        try:
+            return self._request("GET", "/live/frame.jpg", timeout=5).content
+        except ApiError:
+            return None
