@@ -33,10 +33,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 libsm6 libxext6
 
-      - name: Install dependencies (CPU PyTorch + app requirements)
+      - name: Install dependencies (verify uv + pip compatibility for Streamlit Cloud)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install --upgrade pip uv
+          uv pip install --system -r requirements.txt
 
       - name: Run unit, API, pipeline & frontend tests
         run: pytest -m "not slow" -v

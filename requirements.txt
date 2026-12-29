@@ -1,15 +1,19 @@
---extra-index-url https://download.pytorch.org/whl/cpu
-
-# CPU-only PyTorch wheels (lightweight, works on Streamlit Community Cloud, CI & Docker)
-torch==2.6.0+cpu
-torchvision==0.21.0+cpu
+# Lightweight CPU-only PyTorch wheels (direct URLs work cleanly with both `uv` on Streamlit Cloud and `pip`)
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.6.0%2Bcpu-cp311-cp311-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.11"
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.6.0%2Bcpu-cp312-cp312-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.12"
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.6.0%2Bcpu-cp313-cp313-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.13"
+torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.21.0%2Bcpu-cp311-cp311-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.11"
+torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.21.0%2Bcpu-cp312-cp312-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.12"
+torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.21.0%2Bcpu-cp313-cp313-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.13"
+torch>=2.5 ; sys_platform != "linux" or platform_machine != "x86_64"
+torchvision>=0.20 ; sys_platform != "linux" or platform_machine != "x86_64"
 
 # Computer vision
 ultralytics>=8.3,<9
 lap>=0.5
-opencv-python-headless>=4.9
+opencv-python-headless>=4.9,<5
 imageio-ffmpeg>=0.5
-numpy>=1.26
+numpy>=1.26,<2.3
 
 # API
 fastapi>=0.115
