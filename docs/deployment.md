@@ -1,69 +1,72 @@
 # Production Deployment & GitHub CI/CD Guide
 
-TRACE is packaged for unified production deployment on **Hugging Face Spaces (Docker SDK)** with automated testing and continuous deployment via **GitHub Actions**.
+TRACE supports **zero-cost automatic deployment on Streamlit Community Cloud** (connected directly to GitHub `main`) as well as unified **Docker deployment** (Nginx + FastAPI + Streamlit) for Cloud Run, Railway, or Hugging Face PRO.
 
 ---
 
-## 1. Why Hugging Face Spaces (Docker SDK)?
+## 1. Streamlit Community Cloud Deployment (Recommended — 100% Free)
 
-| Requirement | Why HF Spaces Fits TRACE |
-| --- | --- |
-| **PyTorch + YOLO11n + YOLO-World + OpenCV** | Free `cpu-basic` tier includes **16 GB RAM, 2 vCPUs, and 50 GB disk** (free 512 MB tiers on Render/Fly OOM on PyTorch + YOLO). |
-| **FastAPI + Streamlit Together** | Single Docker container runs Nginx on port `7860` routing `/` (with WebSockets) → Streamlit (`:8501`) and `/api/*`, `/docs` → FastAPI (`:8000`). |
-| **Public HTTPS URL** | Provides a permanent HTTPS endpoint (`https://<hf-user>-trace.hf.space`) with zero reverse-proxy or SSL maintenance. |
-| **Persistent Storage** | `docker/start.sh` automatically stores job outputs in `/data/outputs` whenever Hugging Face Persistent Storage is enabled, falling back cleanly to `/app/outputs`. |
+### How FastAPI + Streamlit Run Together
+- When deployed on Streamlit Community Cloud (`streamlit run frontend/app.py`), `frontend/app.py` automatically detects that no external backend is running and starts the **FastAPI backend** (`backend/app/main.py`) in a background daemon thread on `http://127.0.0.1:8000` (sharing the process memory space to stay well within free-tier RAM limits).
+- All video validation, async job processing, YOLO + ByteTrack tracking, occupancy analytics, and artifact streaming continue flowing through the exact same FastAPI REST API (`/api/v1/*`).
+- `packages.txt` installs `ffmpeg` and OpenCV system libraries (`libgl1`, `libglib2.0-0`, `libsm6`, `libxext6`).
+- `requirements.txt` pins lightweight CPU-only PyTorch (`torch==2.6.0+cpu`, `torchvision==0.21.0+cpu` via `--extra-index-url https://download.pytorch.org/whl/cpu`) so builds finish quickly without downloading CUDA binaries.
+- `backend/app/core/config.py` automatically falls back to `/tmp/trace_outputs` if the repository mount is read-only.
+- The built-in sample clip (`vtest.avi`) and `yolo11n.pt` weights download automatically on first use if not pre-cached.
 
----
+### One-Time Setup on Streamlit Community Cloud
+1. Go to https://share.streamlit.io and sign in with your GitHub account.
+2. Click **Create app** → **Deploy a public app from GitHub**.
+3. Fill in:
+   - **Repository**: `siakapila/TRACE`
+   - **Branch**: `main`
+   - **Main file path**: `frontend/app.py`
+   - **Advanced settings → Python version**: `3.11`
+4. Click **Deploy!**
 
-## 2. How Automatic CI/CD Works
-
-The workflow in [`.github/workflows/ci-deploy.yml`](../.github/workflows/ci-deploy.yml) runs automatically on every pull request and every push to `main`:
-
-1. **`test` job (runs on PRs and pushes to `main`)**:
-   - Sets up Python 3.11 + `ffmpeg` + OpenCV system libraries.
-   - Installs CPU PyTorch and `requirements.txt`.
-   - Executes `pytest -m "not slow" -v` (all unit, geometry, line counter, occupancy zone, heatmap, pipeline, multi-class, weapon alert, API, debug-frame, and frontend utility tests).
-   - **If any test fails, the workflow stops immediately and deployment is blocked.**
-2. **`deploy` job (runs only on `main` after `test` passes)**:
-   - Runs `python scripts/deploy_hf_space.py` using repository secrets `HF_TOKEN` and `HF_SPACE_ID`.
-   - Stages a clean build copy (excluding `.git`, `.venv`, local `outputs/`, and large media), injects the Hugging Face Spaces Docker YAML metadata into the Space's `README.md` (without touching GitHub's `README.md`), and uploads to the Space.
-   - Waits for the Space Docker build to reach `RUNNING` and verifies both `GET /api/v1/health` and `GET /_stcore/health` return `200 OK` over HTTPS.
+Streamlit Community Cloud will build the app from `packages.txt` and `requirements.txt`, give you a permanent public HTTPS URL (`https://<your-app>.streamlit.app`), and **automatically redeploy whenever you push commits to `main`**.
 
 ---
 
-## 3. One-Time Setup (Connecting GitHub → Hugging Face Spaces)
+## 2. CI Workflow & Branch Protection (Prevent Deploying Failing Tests)
 
-1. **Create a Hugging Face Write token**:
-   - Go to https://huggingface.co/settings/tokens → **New token** → Role: **Write**.
-2. **Add two GitHub repository secrets** in `https://github.com/siakapila/TRACE/settings/secrets/actions`:
-   - `HF_TOKEN` → paste your Hugging Face Write token.
-   - `HF_SPACE_ID` → `<your-hf-username>/trace` (for example `siakapila/trace`).
-3. *(Optional)* **Enable Persistent Storage** on your Space (in Space **Settings → Persistent Storage**):
-   - Once attached at `/data`, TRACE automatically detects `/data` on startup (`docker/start.sh`) and persists uploaded videos, `job.json`, `results.json`, and annotated artefacts across container restarts.
+[`.github/workflows/ci-deploy.yml`](../.github/workflows/ci-deploy.yml) runs automatically on every Pull Request and every push to `main`:
+1. Installs Python 3.11, `ffmpeg`, OpenCV libraries, CPU PyTorch, and `requirements.txt`.
+2. Runs all 50 fast automated tests (`pytest -m "not slow" -v`).
+3. Runs an embedded FastAPI + Streamlit startup smoke test verifying `frontend/app.py` boots cleanly and `/api/v1/health` responds `200 OK`.
+
+**Recommended GitHub safeguard**: In `https://github.com/siakapila/TRACE/settings/branches`, add a branch protection rule on `main` requiring the status check **`Automated Tests (Python 3.11)`** to pass before merging PRs. That guarantees broken code can never reach `main` or trigger a broken live redeploy.
 
 ---
 
-## 4. Day-to-Day Update Workflow (Local → GitHub → Live Website)
-
-Whenever you edit TRACE locally, run tests, commit, and push to `main`. GitHub Actions will automatically test your changes and redeploy the live HTTPS site if all tests pass:
+## 3. Day-to-Day Update Workflow (Local → GitHub → Live Website)
 
 ```powershell
-# 1. Make your code changes locally and test them
+# 1. Edit code locally, then run the automated test suite
 .venv\Scripts\python.exe -m pytest -m "not slow" -v
 
 # 2. (Optional) Preview locally before pushing
 .venv\Scripts\python.exe scripts\run_local.py
 
-# 3. Review changed files
+# 3. Review your changes
 git status
 git diff --stat
 
-# 4. Stage and commit cleanly
+# 4. Commit and push to main -> triggers GitHub Actions CI + automatic Streamlit Cloud redeploy
 git add .
-git commit -m "Describe your change clearly"
-
-# 5. Push to main -> triggers GitHub Actions tests + automatic live deployment
+git commit -m "Describe your update"
 git push origin main
 ```
 
-You can watch live test & deployment logs in your GitHub repository under the **Actions** tab (`CI & Production Deploy`). If a test fails, the live production site remains untouched on the previous working release.
+---
+
+## 4. Alternative: Unified Docker Deployment (Cloud Run / Railway / HF PRO)
+
+For platforms supporting Docker containers (including public FastAPI `/docs` alongside Streamlit on port `7860`):
+
+```bash
+docker build -t trace .
+docker run -p 7860:7860 trace
+```
+
+`docker/start.sh` automatically stores job outputs in `/data/outputs` whenever a persistent volume is mounted at `/data`.

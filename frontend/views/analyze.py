@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 import pandas as pd
@@ -15,6 +17,7 @@ from utils import first_frame, parse_points, rgb_to_data_uri
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_VIDEO = PROJECT_ROOT / "sample_videos" / "vtest.avi"
+SAMPLE_VIDEO_URL = "https://github.com/opencv/opencv/raw/4.x/samples/data/vtest.avi"
 
 SUPPORTED_MULTI_CLASSES = [
     "person",
@@ -47,9 +50,23 @@ def _preview(key: str, suffix: str, _data: bytes):
     return (uri, pw, ph), info
 
 
-@st.cache_data(show_spinner=False, max_entries=2)
-def _load_sample_bytes(path_str: str) -> bytes:
-    return Path(path_str).read_bytes()
+@st.cache_data(show_spinner="Downloading sample pedestrian clip (8 MB)…", max_entries=2)
+def _load_sample_bytes() -> bytes | None:
+    if SAMPLE_VIDEO.exists() and SAMPLE_VIDEO.stat().st_size > 0:
+        return SAMPLE_VIDEO.read_bytes()
+    cached = Path(tempfile.gettempdir()) / "trace_vtest.avi"
+    if cached.exists() and cached.stat().st_size > 0:
+        return cached.read_bytes()
+    try:
+        with urllib.request.urlopen(SAMPLE_VIDEO_URL, timeout=60) as resp:
+            data = resp.read()
+        try:
+            cached.write_bytes(data)
+        except OSError:
+            pass
+        return data
+    except Exception:
+        return None
 
 
 def _detection_panel(is_sample: bool, high_res: bool = False) -> dict:
@@ -259,22 +276,19 @@ def render(client: TraceClient, api_ok: bool) -> None:
         "Load a video, choose person-only or multi-class YOLO detection, and configure optional spatial overlays.",
     )
 
-    sample_available = SAMPLE_VIDEO.exists()
     left, right = st.columns([1.8, 1], gap="large")
 
     # Right panel: neatly organised detection settings & spatial overlays
     with right:
         with st.container(border=True):
-            source_mode = "Upload video"
-            if sample_available:
-                t.panel_label("Input Source")
-                source_mode = st.radio(
-                    "Input source",
-                    ["Upload video", "Sample clip (pedestrians & cars)"],
-                    horizontal=True,
-                    label_visibility="collapsed",
-                )
-            is_sample = source_mode != "Upload video" and sample_available
+            t.panel_label("Input Source")
+            source_mode = st.radio(
+                "Input source",
+                ["Upload video", "Sample clip (pedestrians & cars)"],
+                horizontal=True,
+                label_visibility="collapsed",
+            )
+            is_sample = source_mode != "Upload video"
 
             upload = None
             if not is_sample:
@@ -320,9 +334,12 @@ def render(client: TraceClient, api_ok: bool) -> None:
         max_h = {"Compact": 340, "Medium": 460, "Large": 620}[preview_size]
 
         if is_sample:
-            filename = SAMPLE_VIDEO.name
-            suffix = SAMPLE_VIDEO.suffix.lower()
-            data = _load_sample_bytes(str(SAMPLE_VIDEO))
+            filename = "vtest.avi"
+            suffix = ".avi"
+            data = _load_sample_bytes()
+            if not data:
+                st.error("Could not load the sample pedestrian clip. Upload an MP4, AVI or MOV file instead.")
+                return
             cache_key = f"sample:{filename}:{len(data)}"
         else:
             if upload is None:

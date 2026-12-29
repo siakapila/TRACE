@@ -178,19 +178,19 @@ pytest -v
 
 ---
 
-## Docker, CI/CD & Cloud Deployment
+## Deployment & GitHub Auto-Updates
 
-Build and run the unified production container (Nginx on port `7860` routing to FastAPI + Streamlit):
+### Streamlit Community Cloud (Free Public HTTPS)
+TRACE is ready for 1-click deployment on **Streamlit Community Cloud** (`packages.txt`, CPU-only PyTorch in `requirements.txt`, and automatic embedded FastAPI startup in `frontend/app.py`):
+- **Repository**: `siakapila/TRACE` · **Branch**: `main` · **Main file**: `frontend/app.py` · **Python**: `3.11`
+- Every push to `main` runs the automated test suite in [`.github/workflows/ci-deploy.yml`](.github/workflows/ci-deploy.yml) and automatically redeploys the live site.
+
+### Docker (Cloud Run / Railway / Self-Hosted)
+Build and run the unified production container (Nginx on port `7860` routing `/` → Streamlit and `/api/*`, `/docs` → FastAPI):
 
 ```bash
 docker build -t trace .
 docker run -p 7860:7860 trace
 ```
 
-Then open `http://localhost:7860` (dashboard) and `http://localhost:7860/docs` (FastAPI Swagger UI).
-
-### Automatic Deployment via GitHub Actions
-
-[`.github/workflows/ci-deploy.yml`](.github/workflows/ci-deploy.yml) runs the automated test suite on every pull request and push to `main`. Pushing to `main` automatically deploys to **Hugging Face Spaces (Docker SDK)** via [`scripts/deploy_hf_space.py`](scripts/deploy_hf_space.py) **only when all tests pass**, and verifies the live HTTPS health endpoints afterward.
-
-See [docs/deployment.md](docs/deployment.md) for the one-time GitHub Secrets setup (`HF_TOKEN`, `HF_SPACE_ID`), persistent `/data` storage configuration, and exact commands for making future updates.
+See [docs/deployment.md](docs/deployment.md) for full setup instructions, branch protection, and daily Git update commands.

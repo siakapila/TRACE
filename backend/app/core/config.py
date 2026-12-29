@@ -6,6 +6,8 @@ All settings can be overridden with environment variables prefixed ``TRACE_``
 
 from __future__ import annotations
 
+import os
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -14,6 +16,21 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 ALLOWED_VIDEO_EXTENSIONS: tuple[str, ...] = (".mp4", ".avi", ".mov")
+
+
+def _default_data_dir() -> Path:
+    """Prefer `<repo>/outputs`, falling back to temp dir on read-only cloud mounts."""
+    candidate = PROJECT_ROOT / "outputs"
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+        probe = candidate / ".write_test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return candidate
+    except OSError:
+        fallback = Path(tempfile.gettempdir()) / "trace_outputs"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
 
 
 class Settings(BaseSettings):
@@ -27,7 +44,7 @@ class Settings(BaseSettings):
     version: str = "0.1.0"
 
     # Storage
-    data_dir: Path = PROJECT_ROOT / "outputs"
+    data_dir: Path = _default_data_dir()
 
     # Inference
     yolo_weights: str = str(PROJECT_ROOT / "weights" / "yolo11n.pt")
@@ -47,6 +64,10 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+
+# Ensure Ultralytics stores config in a writable directory (avoids cloud/sandbox warnings).
+os.environ.setdefault("YOLO_CONFIG_DIR", str(Path(tempfile.gettempdir()) / "ultralytics"))
 
 
 @lru_cache

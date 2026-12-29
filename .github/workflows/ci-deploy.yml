@@ -1,4 +1,4 @@
-name: CI & Production Deploy
+name: CI & Production Verification
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trace-ci-deploy-${{ github.ref }}
+  group: trace-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,50 +31,27 @@ jobs:
       - name: Install system libraries for OpenCV & ffmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0
+          sudo apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 libsm6 libxext6
 
-      - name: Install CPU dependencies
+      - name: Install dependencies (CPU PyTorch + app requirements)
         run: |
           python -m pip install --upgrade pip
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
 
       - name: Run unit, API, pipeline & frontend tests
         run: pytest -m "not slow" -v
 
-  deploy:
-    name: Deploy to Hugging Face Spaces
-    needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Validate deployment secrets
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE_ID: ${{ secrets.HF_SPACE_ID }}
+      - name: Verify embedded FastAPI + Streamlit startup
         run: |
-          if [ -z "$HF_TOKEN" ]; then
-            echo "::error::Missing HF_TOKEN repository secret. Add a Hugging Face Write token in Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
-          if [ -z "$HF_SPACE_ID" ]; then
-            echo "::error::Missing HF_SPACE_ID repository secret (e.g. your-hf-username/trace)."
-            exit 1
-          fi
-
-      - name: Install deployment client
-        run: pip install --upgrade huggingface_hub httpx
-
-      - name: Deploy & verify live HTTPS application
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE_ID: ${{ secrets.HF_SPACE_ID }}
-        run: python scripts/deploy_hf_space.py
+          python -c "
+          import os, httpx
+          os.environ['TRACE_API_URL'] = 'http://127.0.0.1:8099'
+          os.environ['TRACE_AUTO_START_API'] = '1'
+          from streamlit.testing.v1 import AppTest
+          at = AppTest.from_file('frontend/app.py', default_timeout=30)
+          at.run()
+          assert not at.exception, f'AppTest exception: {at.exception}'
+          r = httpx.get('http://127.0.0.1:8099/api/v1/health', timeout=5)
+          assert r.status_code == 200 and r.json()['status'] == 'ok', r.text
+          print('Embedded FastAPI + Streamlit smoke test: OK')
+          "

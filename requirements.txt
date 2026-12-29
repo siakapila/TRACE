@@ -1,7 +1,8 @@
-# Install PyTorch CPU wheels first (smaller, no CUDA):
-#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-# then:
-#   pip install -r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# CPU-only PyTorch wheels (lightweight, works on Streamlit Community Cloud, CI & Docker)
+torch==2.6.0+cpu
+torchvision==0.21.0+cpu
 
 # Computer vision
 ultralytics>=8.3,<9
