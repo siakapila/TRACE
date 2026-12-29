@@ -1,0 +1,16 @@
+[project]
+name = "trace"
+version = "0.1.0"
+description = "TRACE - Intelligent video tracking and spatial analytics"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend", "backend/tests"]
+markers = ["slow: uses the real YOLO model (deselect with -m 'not slow')"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
