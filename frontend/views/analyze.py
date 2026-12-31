@@ -16,8 +16,35 @@ from api_client import ApiError, TraceClient
 from utils import first_frame, parse_points, rgb_to_data_uri
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SAMPLE_VIDEO = PROJECT_ROOT / "sample_videos" / "vtest.avi"
+SAMPLE_DIR = PROJECT_ROOT / "sample_videos"
+SAMPLE_VIDEO = SAMPLE_DIR / "vtest.avi"
 SAMPLE_VIDEO_URL = "https://github.com/opencv/opencv/raw/4.x/samples/data/vtest.avi"
+
+SAMPLE_LABELS: dict[str, str] = {
+    "vtest.avi": "Pedestrians & Parked Cars — tracking, zones & heatmaps",
+    "traffic_cyclists.mp4": "Street Traffic & Pedestrians — multi-class cars & people",
+    "knife_cutting.mp4": "Kitchen Knife — sharp-object alert demo (YOLO-World)",
+    "scissors_cutting.mp4": "Scissors Cutting — sharp-object alert demo (YOLO11n COCO)",
+}
+
+
+def _available_samples() -> list[tuple[str, Path | None]]:
+    """Return (display_label, local_path_or_None) for built-in sample clips."""
+    found: dict[str, Path] = {}
+    if SAMPLE_DIR.exists():
+        for p in sorted(SAMPLE_DIR.iterdir()):
+            if p.is_file() and p.suffix.lower() in (".mp4", ".avi", ".mov") and p.stat().st_size > 0:
+                found[p.name] = p
+    items: list[tuple[str, Path | None]] = []
+    # Preserve curated order first
+    for fname, label in SAMPLE_LABELS.items():
+        if fname in found:
+            items.append((label, found.pop(fname)))
+        elif fname == "vtest.avi":
+            items.append((label, None))  # auto-downloads on demand
+    for fname, path in found.items():
+        items.append((f"{fname}", path))
+    return items
 
 SUPPORTED_MULTI_CLASSES = [
     "person",
@@ -50,8 +77,12 @@ def _preview(key: str, suffix: str, _data: bytes):
     return (uri, pw, ph), info
 
 
-@st.cache_data(show_spinner="Downloading sample pedestrian clip (8 MB)…", max_entries=2)
-def _load_sample_bytes() -> bytes | None:
+@st.cache_data(show_spinner="Loading sample clip…", max_entries=6)
+def _load_sample_bytes(path_str: str | None) -> bytes | None:
+    if path_str:
+        p = Path(path_str)
+        if p.exists() and p.stat().st_size > 0:
+            return p.read_bytes()
     if SAMPLE_VIDEO.exists() and SAMPLE_VIDEO.stat().st_size > 0:
         return SAMPLE_VIDEO.read_bytes()
     cached = Path(tempfile.gettempdir()) / "trace_vtest.avi"
@@ -288,11 +319,17 @@ def render(client: TraceClient, api_ok: bool) -> None:
             t.panel_label("Input Source")
             source_mode = st.radio(
                 "Input source",
-                ["Upload video", "Sample clip (pedestrians & cars)"],
+                ["Upload video", "Sample clips"],
                 horizontal=True,
                 label_visibility="collapsed",
             )
             is_sample = source_mode != "Upload video"
+            selected_sample: tuple[str, Path | None] | None = None
+            if is_sample:
+                samples = _available_samples()
+                sample_labels = [lbl for lbl, _ in samples]
+                chosen_lbl = st.selectbox("Choose a sample clip", sample_labels, key="selected_sample_clip")
+                selected_sample = next(item for item in samples if item[0] == chosen_lbl)
 
             upload = None
             if not is_sample:
@@ -338,11 +375,12 @@ def render(client: TraceClient, api_ok: bool) -> None:
         max_h = {"Compact": 340, "Medium": 460, "Large": 620}[preview_size]
 
         if is_sample:
-            filename = "vtest.avi"
-            suffix = ".avi"
-            data = _load_sample_bytes()
+            s_path = selected_sample[1] if selected_sample else None
+            filename = s_path.name if s_path else "vtest.avi"
+            suffix = s_path.suffix.lower() if s_path else ".avi"
+            data = _load_sample_bytes(str(s_path) if s_path else None)
             if not data:
-                st.error("Could not load the sample pedestrian clip. Upload an MP4, AVI or MOV file instead.")
+                st.error("Could not load the sample clip. Upload an MP4, AVI or MOV file instead.")
                 return
             cache_key = f"sample:{filename}:{len(data)}"
         else:

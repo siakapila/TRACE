@@ -103,3 +103,56 @@ def test_real_yolo_world_open_vocab_mode(tmp_path: Path):
     assert result.processing.detection_mode == "open_vocab"
     assert result.summary.peak_people >= 1
     assert "person" in {c.class_name for c in result.class_counts}
+
+
+KNIFE_SAMPLE = PROJECT_ROOT / "sample_videos" / "knife_cutting.mp4"
+SCISSORS_SAMPLE = PROJECT_ROOT / "sample_videos" / "scissors_cutting.mp4"
+
+
+@pytest.mark.skipif(not (WORLD_WEIGHTS.exists() and KNIFE_SAMPLE.exists()), reason="knife sample not downloaded")
+def test_real_yolo_world_detects_knife_alert(tmp_path: Path):
+    def world_factory(cfg: ProcessingConfig, fps: float) -> YoloByteTracker:
+        return YoloByteTracker(
+            str(WORLD_WEIGHTS),
+            cfg.confidence,
+            cfg.iou,
+            cfg.imgsz,
+            "cpu",
+            fps=fps,
+            open_vocab_classes=cfg.active_classes(),
+        )
+
+    result = VideoAnalyzer(world_factory).run(
+        KNIFE_SAMPLE,
+        ProcessingConfig(
+            detection_mode="open_vocab",
+            custom_classes=["person", "knife", "gun", "scissors", "blade"],
+            confidence=0.25,
+            frame_stride=10,
+            max_frames=10,
+            imgsz=640,
+            export_video=False,
+        ),
+        tmp_path,
+        "000000000004",
+    )
+    assert any(e.class_name == "knife" for e in result.alert_events)
+
+
+@pytest.mark.skipif(not SCISSORS_SAMPLE.exists(), reason="scissors sample not downloaded")
+def test_real_yolo11n_detects_scissors_alert(tmp_path: Path):
+    result = VideoAnalyzer(_factory).run(
+        SCISSORS_SAMPLE,
+        ProcessingConfig(
+            detection_mode="multi_class",
+            classes=["person", "scissors", "knife"],
+            confidence=0.25,
+            frame_stride=10,
+            max_frames=12,
+            imgsz=640,
+            export_video=False,
+        ),
+        tmp_path,
+        "000000000005",
+    )
+    assert any(e.class_name == "scissors" for e in result.alert_events)
