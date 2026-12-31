@@ -1,8 +1,4 @@
-"""Warm editorial visual identity for TRACE.
-
-Palette: soft cream canvas, warm ivory cards, burnt orange and rich amber accents,
-deep espresso ink, Fraunces display serif + Plus Jakarta Sans + IBM Plex Mono.
-"""
+"""UI theme and Plotly styling for TRACE."""
 
 from __future__ import annotations
 
@@ -33,7 +29,6 @@ SAGE = "#3F7D58"
 RED = "#B9382C"
 SLATE_BLUE = "#3B7197"
 
-# Compatibility aliases used by charts & views
 BG = CREAM
 TEXT = INK
 TEAL = BURNT

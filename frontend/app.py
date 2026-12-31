@@ -1,9 +1,4 @@
-"""TRACE — Warm Editorial Spatial Video Analytics & Real-Time RTSP Monitoring.
-
-Works both with an external FastAPI backend (`python scripts/run_local.py` or Docker)
-and standalone (`streamlit run frontend/app.py`, e.g., on Streamlit Community Cloud),
-automatically starting FastAPI in a background thread when no local backend is running.
-"""
+"""TRACE Streamlit frontend entrypoint."""
 
 from __future__ import annotations
 
@@ -69,7 +64,6 @@ def _ensure_embedded_backend(api_url: str) -> bool:
 
 t.apply_theme()
 
-# Clean session defaults shared with Settings
 st.session_state.setdefault("pref_mode", "multi_class")
 st.session_state.setdefault("pref_conf", 0.25)
 st.session_state.setdefault("pref_imgsz", 640)
@@ -77,7 +71,6 @@ st.session_state.setdefault("pref_iou", 0.50)
 st.session_state.setdefault("pref_rtsp", "rtsp://127.0.0.1:8554/trace")
 
 PAGES = ["Live Monitor", "Video Analysis", "Analytics", "Settings"]
-# Map legacy nav targets gracefully
 NAV_ALIASES = {
     "New Analysis": "Video Analysis",
     "Results": "Analytics",
@@ -100,7 +93,6 @@ client = TraceClient(api_url)
 health = client.health()
 api_ok = health is not None
 
-# Minimal editorial top navigation bar
 nav_brand, nav_btns, nav_stat = st.columns([1.45, 2.5, 1.05], vertical_alignment="center")
 with nav_brand:
     st.markdown(t.brand(), unsafe_allow_html=True)

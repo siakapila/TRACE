@@ -1,9 +1,4 @@
-"""Frame annotation for the exported video and static renders.
-
-Draws high-contrast YOLO-style bounding boxes, class labels, confidence scores,
-persistent ByteTrack IDs for people, motion trails, virtual counting lines,
-polygon occupancy zones and a compact control-room HUD overlay.
-"""
+"""Frame annotation utilities for annotated videos and static renders."""
 
 from __future__ import annotations
 
@@ -17,27 +12,26 @@ from app.models.schemas import is_alert_class
 from app.services.geometry import PointF
 from app.services.tracking import PERSON_CLASS_ID, Detection
 
-# Warm editorial BGR palette (deep espresso + burnt orange / amber + crisp class colours)
-CHARCOAL = (22, 26, 36)       # Warm espresso #241A16
-TEAL = (28, 108, 214)         # Burnt orange accent #D66C1C
-CYAN = (50, 152, 232)         # Warm amber #E89832
-TEXT = (242, 247, 252)        # Soft cream #FCF7F2
-MUTED = (165, 182, 202)       # Warm taupe
-IN_COLOUR = (98, 168, 82)     # Sage green
-OUT_COLOUR = (56, 66, 224)    # Terracotta red
+# BGR colour palette
+CHARCOAL = (22, 26, 36)
+TEAL = (28, 108, 214)
+CYAN = (50, 152, 232)
+TEXT = (242, 247, 252)
+MUTED = (165, 182, 202)
+IN_COLOUR = (98, 168, 82)
+OUT_COLOUR = (56, 66, 224)
 
-# Distinct, high-contrast BGR colours per class
-ALERT_RED = (48, 52, 232)  # High-contrast crimson for weapon / sharp-object detections
+ALERT_RED = (48, 52, 232)
 CLASS_COLOURS: dict[str, tuple[int, int, int]] = {
-    "person": (46, 150, 235),      # Warm golden amber (#EB962E)
-    "car": (205, 155, 50),         # Slate azure (#329BCD)
-    "bicycle": (102, 178, 84),     # Editorial sage green (#54B266)
-    "motorcycle": (38, 96, 218),   # Burnt terracotta (#DA6026)
-    "bus": (188, 118, 172),        # Muted plum
-    "truck": (196, 146, 92),       # Warm steel
-    "backpack": (160, 178, 128),   # Olive mist
-    "handbag": (175, 140, 188),    # Dusty mauve
-    "suitcase": (140, 162, 180),   # Sand taupe
+    "person": (46, 150, 235),
+    "car": (205, 155, 50),
+    "bicycle": (102, 178, 84),
+    "motorcycle": (38, 96, 218),
+    "bus": (188, 118, 172),
+    "truck": (196, 146, 92),
+    "backpack": (160, 178, 128),
+    "handbag": (175, 140, 188),
+    "suitcase": (140, 162, 180),
 }
 
 ZONE_COLOURS = [
@@ -123,7 +117,7 @@ def _corner_ticks(
     colour: tuple[int, int, int],
     thickness: int,
 ) -> None:
-    """Subtle corner accents for crisp control-room bounding boxes."""
+    """Draw corner brackets on bounding boxes."""
     length = max(6, min(16, (x2 - x1) // 5, (y2 - y1) // 5))
     t = thickness + 1
     for (cx, cy), (dx, dy) in [

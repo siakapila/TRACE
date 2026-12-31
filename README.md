@@ -1,196 +1,154 @@
-# TRACE — Intelligent Video Tracking & Spatial Analytics
+# TRACE
 
-**TRACE** is an end-to-end computer vision platform for automated video analytics. Upload MP4, AVI, or MOV footage to detect and track people, count unique individuals, measure directional entry/exit line flow, monitor polygonal occupancy zones, generate spatial presence heatmaps and movement trajectories, and export H.264 annotated videos.
+**Real-time spatial video analytics and multi-object tracking.**
 
-> **Privacy & Ethics**: TRACE assigns temporary, anonymous numeric track IDs to moving bounding boxes. It performs **no facial recognition** and **no identity recognition**. Every metric shown in the dashboard is computed directly from model detections and tracking data.
+![Python 3.11](https://img.shields.io/badge/Python-3.11-C45418?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-DF862A?style=flat-square&logo=fastapi&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-Frontend-3F7D58?style=flat-square&logo=streamlit&logoColor=white)
+![YOLO + ByteTrack](https://img.shields.io/badge/YOLO11n%20%2B%20YOLO--World-ByteTrack-231914?style=flat-square)
+
+TRACE is a computer vision application I built to analyse both **live RTSP CCTV feeds** and **recorded video clips** on CPU. It detects and tracks people using YOLO + ByteTrack, counts unique individuals, measures directional line crossings and polygon zone dwell times, builds presence heatmaps and trajectories, and exports browser-playable H.264 annotated videos.
+
+> **Privacy note:** TRACE only assigns temporary numeric tracking IDs to moving bounding boxes. It does not perform facial recognition or identity recognition.
 
 ---
 
-## Key Features
+## What It Does
 
-- **People Detection & Multi-Object Tracking**: Pretrained Ultralytics YOLO (`yolo11n.pt`) paired with **ByteTrack** for persistent person tracking IDs on CPU, plus an optional **multi-class detection mode** (`person`, `car`, `bicycle`, `motorcycle`, `bus`, `truck`) with colour-coded bounding boxes, class labels, and confidence scores.
-- **Unique Tracked-Person Counting**: Separates raw tracker IDs from *confirmed people* (tracks observed for at least `min_track_frames` processed frames) to filter transient false positives.
-- **Directional Entry / Exit Line Counting**: Resolution-independent virtual lines with signed-distance hysteresis bands to prevent double counting from bounding-box jitter.
-- **Polygon Occupancy Zones**: Up to 8 user-defined polygons tracking per-frame occupancy, peak occupancy + timestamp, unique confirmed visitors, and average/max dwell time.
-- **Movement Trajectories & Presence Heatmaps**: Median-filtered background plate extraction, Gaussian-smoothed presence density heatmaps, and per-track path visualisations (both rendered PNGs and interactive Plotly charts).
-- **Annotated Video Export**: Browser-playable H.264 MP4 output (transcoded via `ffmpeg`) with bounding boxes, track trails, virtual lines, occupancy zones, and a live HUD overlay.
-- **REST API + Dark Analytics Dashboard**: FastAPI backend with OpenAPI Swagger docs (`/docs`) and a deep-navy/charcoal Streamlit + Plotly interface.
+- **Live RTSP Monitoring** — Connects to any `rtsp://` IP camera feed (or a local FFmpeg + MediaMTX simulated CCTV stream) and renders live bounding boxes, class labels, confidence scores, rolling occupancy charts, and MJPEG output.
+- **Recorded Video Analysis** — Upload `MP4`, `AVI`, or `MOV` clips (or try the built-in pedestrian sample) to run asynchronous background analysis with progress tracking and downloadable H.264 annotated exports.
+- **Three Detection Modes**
+  - **Person Tracking (`YOLO11n + ByteTrack`)** — fast CPU person detection with two-stage ByteTrack occlusion recovery.
+  - **Multi-Class COCO (`YOLO11n`)** — tracks people with IDs while also detecting `car`, `bicycle`, `motorcycle`, `bus`, `truck`, `backpack`, `handbag`, `suitcase`, `knife`, `scissors`, and `baseball bat`.
+  - **Open-Vocabulary / Custom Objects (`YOLO-World v2`)** — detects custom text-prompted objects (e.g. `knife`, `gun`, `pistol`, `scissors`, `nail cutter`, `box cutter`, `blade`) and logs timestamped alerts for flagged items.
+- **Spatial Analytics**
+  - **Entry / Exit Counting Lines** with signed-distance hysteresis bands to avoid jitter double-counts.
+  - **Polygon Occupancy Zones** tracking peak occupancy, unique confirmed visitors, and average/max dwell time.
+  - **Presence Heatmaps & Movement Trajectories** rendered over a median-extracted clean background plate.
+- **Raw vs. Tracked Debug Inspector** — Compares raw YOLO detections against active ByteTrack tracks per frame and lets you inspect any timestamp with live `confidence`, `NMS IoU`, and `imgsz` overrides.
 
 ---
 
 ## Architecture
 
 ```text
-┌──────────────────────────────────────────────────────────────────────┐
-│                       Nginx / Reverse Proxy (Docker)                 │
-│           /  ──► Streamlit UI (:8501)    /api, /docs ──► FastAPI (:8000)
-└──────────────────────────────────────────────────────────────────────┘
-                                 │
-          ┌──────────────────────┴──────────────────────┐
-          ▼                                             ▼
-┌─────────────────────┐                     ┌──────────────────────────┐
-│ Streamlit Dashboard │ ◄─── HTTP / JSON ──►│     FastAPI Service      │
-│  • New analysis     │                     │  • Upload & validation   │
-│  • Results & charts │                     │  • Async JobManager      │
-│  • Job history      │                     │  • Artifact streaming    │
-└─────────────────────┘                     └────────────┬─────────────┘
-                                                         │
-                                                         ▼
-                                            ┌──────────────────────────┐
-                                            │   VideoAnalyzer Pipeline │
-                                            │  YOLO11n + ByteTrack     │
-                                            │  LineCounter · Zones     │
-                                            │  Trajectories · Heatmap  │
-                                            │  Annotator + H.264 MP4   │
-                                            └──────────────────────────┘
+Streamlit UI (Live Monitor · Video Analysis · Analytics · Settings)
+        │
+        │  HTTP / JSON  (/api/v1/*)
+        ▼
+FastAPI Backend
+  ├── LiveStreamManager  ──► RTSP / FFmpeg+MediaMTX ──► YOLO + ByteTrack ──► MJPEG / JPEG + Telemetry
+  └── JobManager         ──► Async VideoAnalyzer    ──► LineCounter · Zones · Heatmap · H.264 MP4
 ```
 
-See [docs/architecture.md](docs/architecture.md) for detailed design notes.
+More design notes are in [docs/architecture.md](docs/architecture.md).
 
 ---
 
-## Repository Structure
+## Project Layout
 
 ```text
 TRACE/
 ├── backend/
 │   ├── app/
-│   │   ├── api/routes.py           # FastAPI v1 endpoints
-│   │   ├── core/                   # Settings, exceptions, logging
-│   │   ├── models/schemas.py       # Pydantic request/response models
-│   │   ├── services/               # Pipeline, YOLO+ByteTrack, geometry,
-│   │   │                           # line counter, zones, heatmap, jobs
-│   │   └── main.py                 # FastAPI app factory
-│   └── tests/                      # Unit, API, frontend & YOLO tests
+│   │   ├── api/routes.py          # REST + live stream endpoints (/api/v1)
+│   │   ├── core/                  # Config, exceptions, logging
+│   │   ├── models/schemas.py      # Pydantic request/response models
+│   │   ├── services/              # YOLO/ByteTrack, RTSP stream, geometry,
+│   │   │                          # line counter, zones, heatmap, pipeline
+│   │   └── main.py
+│   └── tests/                     # 50+ unit, API, live stream & YOLO tests
 ├── frontend/
-│   ├── views/                      # analyze.py, results.py, history.py
-│   ├── api_client.py               # HTTP client for FastAPI backend
-│   ├── charts.py                   # Plotly scene/overlay helpers
-│   ├── theme.py                    # Deep navy/charcoal UI theme
-│   ├── utils.py                    # Frame preview & formatting helpers
-│   └── app.py                      # Streamlit entrypoint
-├── docker/                         # Nginx config & container entrypoint
-├── docs/architecture.md            # Engineering & CV pipeline design
+│   ├── views/                     # live.py, analyze.py, results.py, settings_history.py
+│   ├── api_client.py
+│   ├── charts.py
+│   ├── theme.py
+│   └── app.py
+├── docker/                        # Nginx, MediaMTX config & container entrypoint
+├── docs/                          # architecture.md & deployment.md
 ├── scripts/
-│   ├── download_assets.py          # Fetches yolo11n.pt & sample clip
-│   └── run_local.py                # Launches FastAPI + Streamlit together
-├── Dockerfile                      # Single-container production image
-├── pyproject.toml
+│   ├── download_assets.py         # Downloads YOLO weights & sample clip
+│   ├── run_local.py               # Starts FastAPI + Streamlit together
+│   └── start_rtsp_sim.py          # Starts local MediaMTX + FFmpeg RTSP stream
+├── Dockerfile
+├── packages.txt
+├── pytest.ini
 └── requirements.txt
 ```
 
 ---
 
-## Local Setup (Python 3.11)
+## Quick Start (Local)
 
-### 1. Create / activate the virtual environment
+### 1. Set up Python 3.11 environment
 
-```bash
-# Windows (PowerShell)
+```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# macOS / Linux
-python3.11 -m venv .venv
-source .venv/bin/activate
-```
-
-### 2. Install CPU dependencies
-
-```bash
 pip install --upgrade pip
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
-### 3. Download YOLO weights and sample pedestrian video
+### 2. Download weights and sample video
 
-```bash
+```powershell
 python scripts/download_assets.py
 ```
 
-This downloads `weights/yolo11n.pt` (5.6 MB) and `sample_videos/vtest.avi` (8.1 MB, OpenCV's public pedestrian clip).
+### 3. Run TRACE
 
-### 4. Run TRACE locally
-
-**Option A — Single command (recommended):**
-
-```bash
+```powershell
 python scripts/run_local.py
 ```
 
-**Option B — Two terminals:**
+Open **http://localhost:8501** for the app and **http://127.0.0.1:8000/docs** for the FastAPI Swagger docs.
 
-```bash
-# Terminal 1: FastAPI backend
-uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+### 4. Optional: Run the simulated RTSP CCTV stream
 
-# Terminal 2: Streamlit dashboard
-streamlit run frontend/app.py
+In a second terminal:
+
+```powershell
+python scripts/start_rtsp_sim.py
 ```
 
-Open:
-- **Dashboard**: `http://localhost:8501`
-- **FastAPI Interactive Docs**: `http://localhost:8000/docs`
+This starts MediaMTX and publishes a looping H.264 stream at `rtsp://127.0.0.1:8554/trace`. Open **Live Monitor** in TRACE and click **Start Live Feed**.
 
 ---
 
-## API Overview (`/api/v1`)
+## API Endpoints (`/api/v1`)
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/v1/health` | Service status, active device, model availability |
-| `POST` | `/api/v1/videos/inspect` | Validate a video file and return metadata without running inference |
-| `POST` | `/api/v1/jobs` | Upload MP4/AVI/MOV + optional JSON `config`; returns `202 Accepted` with `job_id` |
-| `GET` | `/api/v1/jobs` | List all recorded jobs (newest first) |
-| `GET` | `/api/v1/jobs/{job_id}` | Poll job status and progress (`0.0`–`1.0`) |
-| `GET` | `/api/v1/jobs/{job_id}/results` | Retrieve complete computed analytics JSON |
+| `GET` | `/api/v1/health` | Engine health, device, and loaded weights |
+| `POST` | `/api/v1/live/start` | Start live RTSP or simulated monitoring |
+| `POST` | `/api/v1/live/stop` | Stop active live stream |
+| `GET` | `/api/v1/live/status` | Live people counts, FPS, classes, and alerts |
+| `GET` | `/api/v1/live/frame.jpg` | Latest annotated live frame (JPEG) |
+| `GET` | `/api/v1/live/stream.mjpg` | Continuous annotated MJPEG stream |
+| `POST` | `/api/v1/videos/inspect` | Validate video and return metadata |
+| `POST` | `/api/v1/jobs` | Upload video + JSON config (`202 Accepted`) |
+| `GET` | `/api/v1/jobs/{job_id}` | Poll job progress (`0.0–1.0`) |
+| `GET` | `/api/v1/jobs/{job_id}/results` | Fetch computed analytics JSON |
 | `GET` | `/api/v1/jobs/{job_id}/artifacts/{name}` | Download `annotated_video`, `heatmap`, `trajectories`, `background`, or `results` |
-| `GET` | `/api/v1/jobs/{job_id}/debug/frame` | Inspect a single timestamp comparing raw YOLO person detections vs. active ByteTrack tracks |
-| `DELETE` | `/api/v1/jobs/{job_id}` | Delete a completed/failed job and its artefacts |
+| `GET` | `/api/v1/jobs/{job_id}/debug/frame` | Inspect raw YOLO vs. ByteTrack detections at a timestamp |
+| `DELETE` | `/api/v1/jobs/{job_id}` | Remove a job and its stored outputs |
 
 ---
 
-## Configuration
+## Testing
 
-Copy `.env.example` to `.env` to override defaults:
+```powershell
+# Fast unit, geometry, pipeline, API, live stream & frontend tests
+pytest -m "not slow" -v
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `TRACE_DEVICE` | `cpu` | PyTorch inference device (`cpu`, `cuda`) |
-| `TRACE_YOLO_WEIGHTS` | `weights/yolo11n.pt` | Path or Ultralytics model identifier |
-| `TRACE_DATA_DIR` | `outputs` | Directory where job inputs, JSON results and artefacts are stored |
-| `TRACE_MAX_UPLOAD_MB` | `500` | Maximum video upload size in MB |
-| `TRACE_MAX_CONCURRENT_JOBS` | `1` | Background worker pool size |
-| `TRACE_API_URL` | `http://127.0.0.1:8000` | Backend URL used by the Streamlit frontend |
-
----
-
-## Running Tests
-
-```bash
-# Fast unit, geometry, pipeline, API & frontend tests (no model download needed)
-pytest -m "not slow"
-
-# Full test suite including real YOLO11n + ByteTrack integration test
+# Full suite including real YOLO11n & YOLO-World inference tests
 pytest -v
 ```
 
 ---
 
-## Deployment & GitHub Auto-Updates
+## Deployment
 
-### Streamlit Community Cloud (Free Public HTTPS)
-TRACE is ready for 1-click deployment on **Streamlit Community Cloud** (`packages.txt`, CPU-only PyTorch in `requirements.txt`, and automatic embedded FastAPI startup in `frontend/app.py`):
-- **Repository**: `siakapila/TRACE` · **Branch**: `main` · **Main file**: `frontend/app.py` · **Python**: `3.11`
-- Every push to `main` runs the automated test suite in [`.github/workflows/ci-deploy.yml`](.github/workflows/ci-deploy.yml) and automatically redeploys the live site.
+TRACE runs on **Streamlit Community Cloud** (using `packages.txt`, CPU-only PyTorch wheels in `requirements.txt`, and automatic embedded FastAPI startup in `frontend/app.py`) as well as in **Docker** (`Dockerfile` with Nginx routing `/` to Streamlit and `/api/*`, `/docs` to FastAPI).
 
-### Docker (Cloud Run / Railway / Self-Hosted)
-Build and run the unified production container (Nginx on port `7860` routing `/` → Streamlit and `/api/*`, `/docs` → FastAPI):
-
-```bash
-docker build -t trace .
-docker run -p 7860:7860 trace
-```
-
-See [docs/deployment.md](docs/deployment.md) for full setup instructions, branch protection, and daily Git update commands.
+GitHub Actions (`.github/workflows/ci-deploy.yml`) runs the test suite and startup smoke test on every push and pull request. See [docs/deployment.md](docs/deployment.md) for deployment details.

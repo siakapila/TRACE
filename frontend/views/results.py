@@ -1,4 +1,4 @@
-"""'Results' view: annotated video front and centre, compact metrics and readable charts below."""
+"""Analytics view for completed video jobs."""
 
 from __future__ import annotations
 
@@ -675,13 +675,9 @@ def render(client: TraceClient, api_ok: bool) -> None:
     for wmsg in res.get("warnings") or []:
         st.warning(wmsg)
 
-    # 1. Primary focus: Annotated Video + direct export bar
     _render_video_stage(base_url, selected, res)
-
-    # 2. Compact telemetry strip directly beneath the video
     _render_metric_strip(res)
 
-    # 3. Readable charts, spatial views, tracks & raw-vs-tracked debug below
     tab_a, tab_s, tab_t, tab_d = st.tabs([
         "Occupancy & Detections",
         "Heatmaps & Trajectories",

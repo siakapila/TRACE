@@ -66,7 +66,6 @@ class Settings(BaseSettings):
         return self.max_upload_mb * 1024 * 1024
 
 
-# Ensure Ultralytics stores config in a writable directory (avoids cloud/sandbox warnings).
 os.environ.setdefault("YOLO_CONFIG_DIR", str(Path(tempfile.gettempdir()) / "ultralytics"))
 
 

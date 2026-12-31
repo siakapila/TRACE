@@ -1,15 +1,4 @@
-"""Real-time RTSP / IP camera monitoring service.
-
-Reuses TRACE's exact ``YoloByteTracker``, ``TrajectoryStore`` and ``Annotator``
-pipeline on live streams:
-  - Any standard RTSP URL (``rtsp://...``, e.g., MediaMTX + FFmpeg simulator or real IP CCTV)
-  - Built-in ``simulated`` mode: automatically connects to a local MediaMTX RTSP
-    stream at ``rtsp://127.0.0.1:8554/trace`` when running, or falls back cleanly
-    to real-time looping playback of ``sample_videos/vtest.avi`` (downloading it
-    once if absent) so live monitoring works everywhere including cloud hosts.
-
-All metrics are computed strictly from live YOLO + ByteTrack outputs.
-"""
+"""Real-time RTSP and simulated camera stream processing."""
 
 from __future__ import annotations
 
@@ -258,7 +247,6 @@ class LiveStreamManager:
                                 )
                             )
 
-                    # Annotate live frame with boxes, class labels, confidence scores & tracking IDs
                     trails = {
                         d.track_id: trajectories.recent_points(d.track_id, proc_cfg.trail_length)
                         for d in person_dets
@@ -281,7 +269,6 @@ class LiveStreamManager:
                         hud.append(("Other", str(len(detections) - len(person_dets))))
                     annotator.draw_hud(frame, hud)
 
-                    # Encode annotated frame as JPEG for live dashboard display
                     disp = frame
                     if w > 1280:
                         disp = cv2.resize(frame, (1280, int(h * 1280 / w)), interpolation=cv2.INTER_AREA)

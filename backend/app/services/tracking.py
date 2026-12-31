@@ -1,27 +1,4 @@
-"""Person detection + multi-object tracking.
-
-``PersonTracker`` is a tiny interface so that the pipeline does not depend on
-Ultralytics directly. Production uses :class:`YoloByteTracker`; tests inject a
-scripted fake.
-
-Detection vs. tracking
-----------------------
-* **YOLO** finds objects independently in each frame (boxes + confidence).
-* **ByteTrack** links person boxes across frames into *tracks* with persistent
-  integer IDs. It runs a two-stage IoU association:
-    1. High-confidence detections (``>= confidence``) match active/lost tracks
-       and initialize new tracks.
-    2. Low-confidence detections (``0.10 .. confidence``) recover already-active
-       tracks through brief partial occlusions without spawning noisy new tracks.
-
-Running a single YOLO ``predict`` pass at ``min(0.10, confidence)`` and feeding
-person boxes directly into ``BYTETracker`` gives both true two-stage occlusion
-recovery and exact visibility into raw YOLO detections vs. active tracks on
-every frame with zero extra inference passes.
-
-A track ID is an anonymous label for "the same moving box", not an identity.
-TRACE performs no face or identity recognition.
-"""
+"""YOLO detection + ByteTrack multi-object tracking wrapper."""
 
 from __future__ import annotations
 
@@ -89,8 +66,6 @@ class YoloByteTracker:
 
         resolved = resolve_weights(weights)
         self._confidence = float(confidence)
-        # Keep matching threshold slightly below new_track_thresh so newly entering people
-        # do not get dropped on a 1-frame confidence flicker during ByteTrack confirmation.
         self._track_high = max(0.15, round(self._confidence * 0.8, 3))
         self._low_thresh = min(LOW_CONF_FLOOR, round(self._confidence * 0.5, 3))
         self._predict_conf = min(self._low_thresh, self._track_high, self._confidence)
@@ -141,7 +116,6 @@ class YoloByteTracker:
         )
         self._tracker = BYTETracker(tracker_args)
 
-        # Populated on every update() for raw-vs-tracked debugging without extra inference
         self.last_raw_people: list[Detection] = []
         self.last_untracked_people: list[Detection] = []
 
