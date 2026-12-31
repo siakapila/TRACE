@@ -19,10 +19,10 @@ import streamlit as st  # noqa: E402
 
 import theme as t  # noqa: E402
 from api_client import DEFAULT_API_URL, TraceClient  # noqa: E402
-from views import analyze, live, results, settings_history  # noqa: E402
+from views import analyze, home, live, results, settings_history  # noqa: E402
 
 st.set_page_config(
-    page_title="TRACE — Spatial Vision & Live Tracking",
+    page_title="TRACE — Video & Camera Analytics",
     page_icon="◎",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -68,16 +68,22 @@ st.session_state.setdefault("pref_mode", "multi_class")
 st.session_state.setdefault("pref_conf", 0.25)
 st.session_state.setdefault("pref_imgsz", 640)
 st.session_state.setdefault("pref_iou", 0.50)
-st.session_state.setdefault("pref_rtsp", "rtsp://127.0.0.1:8554/trace")
+st.session_state.setdefault("pref_rtsp", "")
 
-PAGES = ["Live Monitor", "Video Analysis", "Analytics", "Settings"]
+PAGES = ["Home", "Video", "Camera", "Results", "History"]
 NAV_ALIASES = {
-    "New Analysis": "Video Analysis",
-    "Results": "Analytics",
-    "Job History": "Settings",
+    "Live Monitor": "Camera",
+    "Video Analysis": "Video",
+    "New Analysis": "Video",
+    "Analytics": "Results",
+    "Job History": "History",
+    "Settings": "History",
 }
-if "nav" not in st.session_state or st.session_state["nav"] not in PAGES:
-    st.session_state["nav"] = "Live Monitor"
+if "nav" not in st.session_state:
+    st.session_state["nav"] = "Home"
+elif st.session_state["nav"] not in PAGES:
+    st.session_state["nav"] = NAV_ALIASES.get(st.session_state["nav"], "Home")
+
 if pending := st.session_state.pop("pending_nav", None):
     mapped = NAV_ALIASES.get(pending, pending)
     if mapped in PAGES:
@@ -93,7 +99,7 @@ client = TraceClient(api_url)
 health = client.health()
 api_ok = health is not None
 
-nav_brand, nav_btns, nav_stat = st.columns([1.45, 2.5, 1.05], vertical_alignment="center")
+nav_brand, nav_btns = st.columns([1.0, 3.0], vertical_alignment="center")
 with nav_brand:
     st.markdown(t.brand(), unsafe_allow_html=True)
 
@@ -111,26 +117,21 @@ with nav_btns:
             st.session_state["nav"] = label
             st.rerun()
 
-with nav_stat:
-    st.markdown(
-        '<div style="display:flex;justify-content:flex-end;">'
-        + (
-            t.status_line(True, f"Engine Ready · {health.get('device', 'cpu').upper()}")
-            if api_ok
-            else t.status_line(False, "Engine Offline")
-        )
-        + "</div>",
-        unsafe_allow_html=True,
-    )
-
-st.markdown(f'<hr style="margin:0.55rem 0 1.35rem 0;border:none;border-top:1px solid {t.BORDER};">', unsafe_allow_html=True)
+st.markdown(f'<hr style="margin:0.45rem 0 1rem 0;border:none;border-top:1px solid {t.BORDER};">', unsafe_allow_html=True)
 
 page = st.session_state["nav"]
-if page == "Live Monitor":
-    live.render(client, api_ok, api_url=api_url, embedded_mode=embedded_mode)
-elif page == "Video Analysis":
+if page == "Home":
+    home.render(client, api_ok)
+elif page == "Video":
     analyze.render(client, api_ok)
-elif page == "Analytics":
+elif page == "Camera":
+    live.render(client, api_ok, api_url=api_url, embedded_mode=embedded_mode)
+elif page == "Results":
     results.render(client, api_ok)
 else:
     settings_history.render(client, api_ok, health=health, public_docs_url=public_docs_url, embedded_mode=embedded_mode)
+
+st.markdown(
+    f'<div class="ed-signature">— Sia Kapila</div>',
+    unsafe_allow_html=True,
+)

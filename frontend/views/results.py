@@ -1,4 +1,4 @@
-"""Analytics view for completed video jobs."""
+"""Results view: annotated video playback, downloads and concise analytics."""
 
 from __future__ import annotations
 
@@ -40,10 +40,10 @@ def _is_alert(name: str) -> bool:
 
 def _mode_label(mode: str) -> str:
     if mode == "open_vocab":
-        return "YOLO-World (Open-Vocab)"
+        return "Safety & custom"
     if mode == "multi_class":
-        return "Multi-class (COCO)"
-    return "Person only"
+        return "People & objects"
+    return "People only"
 
 
 def _render_exports(base_url: str, job_id: str, res: dict[str, Any], vid_bytes: bytes | None, stacked: bool) -> None:
@@ -67,13 +67,7 @@ def _render_exports(base_url: str, job_id: str, res: dict[str, Any], vid_bytes: 
         if "heatmap" in artifacts:
             try:
                 raw = _fetch_artifact(base_url, job_id, "heatmap")
-                st.download_button(
-                    "Heatmap PNG",
-                    raw,
-                    file_name=f"trace_{job_id}_heatmap.png",
-                    mime="image/png",
-                    width="stretch",
-                )
+                st.download_button("Heatmap PNG", raw, file_name=f"trace_{job_id}_heatmap.png", mime="image/png", width="stretch")
                 return
             except ApiError:
                 pass
@@ -83,21 +77,15 @@ def _render_exports(base_url: str, job_id: str, res: dict[str, Any], vid_bytes: 
         if "trajectories" in artifacts:
             try:
                 raw = _fetch_artifact(base_url, job_id, "trajectories")
-                st.download_button(
-                    "Trajectories PNG",
-                    raw,
-                    file_name=f"trace_{job_id}_trajectories.png",
-                    mime="image/png",
-                    width="stretch",
-                )
+                st.download_button("Paths PNG", raw, file_name=f"trace_{job_id}_trajectories.png", mime="image/png", width="stretch")
                 return
             except ApiError:
                 pass
-        st.button("Trajectories PNG", disabled=True, width="stretch")
+        st.button("Paths PNG", disabled=True, width="stretch")
 
     def _btn_json():
         st.download_button(
-            "Analytics JSON",
+            "JSON",
             json.dumps(res, indent=2),
             file_name=f"trace_{job_id}_results.json",
             mime="application/json",
@@ -107,19 +95,13 @@ def _render_exports(base_url: str, job_id: str, res: dict[str, Any], vid_bytes: 
     def _btn_csv():
         if tracks:
             csv_df = pd.DataFrame([{k: v for k, v in tr.items() if k != "points"} for tr in tracks])
-            st.download_button(
-                "Tracks CSV",
-                csv_df.to_csv(index=False),
-                file_name=f"trace_{job_id}_tracks.csv",
-                mime="text/csv",
-                width="stretch",
-            )
+            st.download_button("Tracks CSV", csv_df.to_csv(index=False), file_name=f"trace_{job_id}_tracks.csv", mime="text/csv", width="stretch")
         else:
             st.button("Tracks CSV", disabled=True, width="stretch")
 
     if stacked:
         with st.container(border=True):
-            t.panel_label("Exports", "Download media & data")
+            t.panel_label("Downloads")
             _btn_video()
             r1, r2 = st.columns(2, gap="small")
             with r1:
@@ -128,16 +110,6 @@ def _render_exports(base_url: str, job_id: str, res: dict[str, Any], vid_bytes: 
             with r2:
                 _btn_trajectories()
                 _btn_csv()
-            proc = res["processing"]
-            s = res["summary"]
-            st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
-            t.panel_label("Run Summary")
-            st.caption(
-                f"Mode: `{_mode_label(proc.get('detection_mode', 'person_only'))}`  \n"
-                f"Classes: `{', '.join(proc.get('classes') or ['person'])}`  \n"
-                f"Frames: `{proc['frames_processed']:,}` at `{proc['processing_fps']:.1f} fps`  \n"
-                f"Confirmed people: `{s['confirmed_people']}` (peak `{s['peak_people']}`)"
-            )
     else:
         cols = st.columns([1.6, 1, 1, 1, 1], gap="small")
         with cols[0]:
@@ -155,17 +127,15 @@ def _render_exports(base_url: str, job_id: str, res: dict[str, Any], vid_bytes: 
 def _render_video_stage(base_url: str, job_id: str, res: dict[str, Any]) -> None:
     artifacts = set(res.get("artifacts") or [])
     proc = res["processing"]
-    mode = proc.get("detection_mode", "person_only")
-    classes = proc.get("classes") or ["person"]
-    subtitle = (
-        f"Boxes, labels & confidence ({', '.join(classes[:6])}{'…' if len(classes) > 6 else ''}) · ByteTrack IDs on people"
-        if mode in ("multi_class", "open_vocab")
-        else "YOLO boxes, confidence scores, ByteTrack IDs and trails"
-    )
 
     hdr_l, hdr_r = st.columns([2.2, 1], vertical_alignment="center")
     with hdr_l:
-        t.panel_label("Annotated Video Output", subtitle)
+        vid = res["video"]
+        t.meta_bar([
+            ("File", vid["filename"]),
+            ("Mode", _mode_label(proc.get("detection_mode", "person_only"))),
+            ("Resolution", f"{vid['width']}×{vid['height']}"),
+        ])
     with hdr_r:
         size = st.radio(
             "Player size",
@@ -186,16 +156,13 @@ def _render_video_stage(base_url: str, job_id: str, res: dict[str, Any]) -> None
 
     def _player():
         if load_error:
-            st.error(f"Could not load annotated video: {load_error}")
+            st.error(f"Could not load video: {load_error}")
         elif vid_bytes is not None:
             if proc.get("annotated_codec") == "mp4v":
-                st.warning("Saved as MPEG-4 (mp4v) because ffmpeg was unavailable; download to play locally.")
+                st.warning("Saved as MPEG-4 (mp4v). Download the video to play locally.")
             st.video(vid_bytes, format="video/mp4")
         else:
-            t.empty_state(
-                "Annotated video was not exported",
-                "Enable 'Export annotated video (MP4)' in New Analysis to render bounding boxes and tracking overlays.",
-            )
+            t.empty_state("No exported video", "Enable video export in Advanced options to view annotated playback.")
 
     if size == "Compact":
         c_vid, c_side = st.columns([1.05, 1], gap="large")
@@ -204,7 +171,7 @@ def _render_video_stage(base_url: str, job_id: str, res: dict[str, Any]) -> None
         with c_side:
             _render_exports(base_url, job_id, res, vid_bytes, stacked=True)
     elif size == "Medium":
-        c_vid, c_side = st.columns([1.65, 1], gap="large")
+        c_vid, c_side = st.columns([1.7, 1], gap="large")
         with c_vid:
             _player()
         with c_side:
@@ -222,84 +189,44 @@ def _render_metric_strip(res: dict[str, Any]) -> None:
     class_counts = res.get("class_counts") or []
 
     cells: list[tuple[str, str, str, str, bool]] = [
-        (
-            "Confirmed People",
-            fmt_num(s["confirmed_people"], 0),
-            "",
-            f"{s['unique_track_ids']} raw track IDs",
-            True,
-        ),
+        ("Unique People", fmt_num(s["confirmed_people"], 0), "", "", True),
         (
             "Peak in Frame",
             fmt_num(s["peak_people"], 0),
-            "people",
-            f"at {fmt_seconds(s['peak_people_time_s'])}" if s["peak_people_time_s"] is not None else "no detections",
+            "",
+            f"at {fmt_seconds(s['peak_people_time_s'])}" if s["peak_people_time_s"] is not None else "",
             False,
         ),
-        (
-            "Avg Occupancy",
-            fmt_num(s["avg_people"], 2),
-            "people",
-            f"{fmt_seconds(s['analysed_duration_s'])} analysed",
-            False,
-        ),
+        ("Avg Occupancy", fmt_num(s["avg_people"], 1), "people", "", False),
     ]
     if line:
-        cells.append((
-            f"{line['name']} Flow",
-            f"+{line['entries']} / -{line['exits']}",
-            "",
-            f"net {line['net']:+d}",
-            True,
-        ))
+        cells.append((f"{line['name']}", f"+{line['entries']} / -{line['exits']}", "", f"net {line['net']:+d}", True))
     elif proc.get("detection_mode") in ("multi_class", "open_vocab"):
         alerts = res.get("alert_events") or []
         if alerts:
             unique_alert_cls = sorted({a["class_name"] for a in alerts})
-            cells.append((
-                "Flagged Detections",
-                str(len(alerts)),
-                "",
-                ", ".join(unique_alert_cls[:3]),
-                True,
-            ))
+            cells.append(("Safety Alerts", str(len(alerts)), "", ", ".join(unique_alert_cls[:2]), True))
         else:
-            non_person = [c for c in class_counts if c["class_name"] != "person"]
-            label_str = ", ".join(c["class_name"] for c in non_person[:3]) or "person only detected"
-            cells.append((
-                "Classes Detected",
-                str(len(class_counts)),
-                "",
-                label_str,
-                False,
-            ))
+            cells.append(("Categories", str(len(class_counts)), "", "", False))
 
-    cells.append((
-        "Throughput",
-        fmt_num(proc["processing_fps"], 1),
-        "fps",
-        f"{proc['frames_processed']:,} frames in {proc['elapsed_s']:.1f}s",
-        False,
-    ))
+    cells.append(("Speed", fmt_num(proc["processing_fps"], 1), "fps", f"{proc['elapsed_s']:.1f}s", False))
     t.metric_strip(cells)
 
 
-def _render_analytics_tab(res: dict[str, Any]) -> None:
+def _render_summary_tab(res: dict[str, Any]) -> None:
     ts = res.get("timeseries") or []
     zones = res.get("zones") or []
     line = res.get("line")
     class_counts = res.get("class_counts") or []
 
-    # Occupancy chart + optional class breakdown side-by-side when multi-class / open-vocab was run
     show_classes = res["processing"].get("detection_mode") in ("multi_class", "open_vocab") and len(class_counts) > 0
     if show_classes:
         c_left, c_right = st.columns([1.6, 1], gap="large")
     else:
-        c_left = st.container()
-        c_right = None
+        c_left, c_right = st.container(), None
 
     with c_left:
-        t.panel_label("People Over Time", "Tracked people per processed frame")
+        t.panel_label("People over time")
         if ts:
             df_ts = pd.DataFrame(ts)
             fig = go.Figure()
@@ -308,11 +235,11 @@ def _render_analytics_tab(res: dict[str, Any]) -> None:
                     x=df_ts["time_s"],
                     y=df_ts["people"],
                     mode="lines",
-                    name="People in frame",
+                    name="People",
                     line=dict(color=t.BURNT, width=2.4),
                     fill="tozeroy",
                     fillcolor="rgba(196,84,24,0.10)",
-                    hovertemplate="t=%{x:.1f}s · %{y} people<extra></extra>",
+                    hovertemplate="%{x:.1f}s · %{y} people<extra></extra>",
                 )
             )
             for i, z in enumerate(zones):
@@ -326,86 +253,62 @@ def _render_analytics_tab(res: dict[str, Any]) -> None:
                         line=dict(color=t.SERIES[(i + 1) % len(t.SERIES)], width=1.6, dash="dot"),
                     )
                 )
-            fig.update_layout(
-                height=300,
-                xaxis_title="Time (s)",
-                yaxis_title="Count",
-                yaxis=dict(rangemode="tozero"),
-                hovermode="x unified",
-            )
+            fig.update_layout(height=280, xaxis_title="Time (s)", yaxis_title="People", yaxis=dict(rangemode="tozero"), hovermode="x unified")
             st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
         else:
             t.empty_state("No timeline data", "No frames were recorded.")
 
     if show_classes and c_right is not None:
         with c_right:
-            t.panel_label("Detected Classes", "Actual YOLO detections across processed frames")
+            t.panel_label("Detected objects")
             bar = go.Figure(
                 go.Bar(
                     x=[c["total_detections"] for c in class_counts],
                     y=[c["class_name"] for c in class_counts],
                     orientation="h",
                     marker_color=[t.RED if _is_alert(c["class_name"]) else t.CLASS_HEX.get(c["class_name"], t.CYAN) for c in class_counts],
-                    text=[f"{c['total_detections']} (peak {c['peak_in_frame']})" for c in class_counts],
+                    text=[f"{c['total_detections']}" for c in class_counts],
                     textposition="auto",
                 )
             )
-            bar.update_layout(
-                height=300,
-                xaxis_title="Total detections",
-                yaxis=dict(autorange="reversed"),
-                margin=dict(l=10, r=12, t=24, b=12),
-            )
+            bar.update_layout(height=280, xaxis_title="Detections", yaxis=dict(autorange="reversed"), margin=dict(l=10, r=12, t=20, b=12))
             st.plotly_chart(bar, width="stretch", config={"displayModeBar": False})
 
     alerts = res.get("alert_events") or []
     active_classes = res["processing"].get("classes") or []
-    weapon_monitoring = any(_is_alert(c) for c in active_classes)
     if alerts:
-        st.markdown("<div style='height:0.6rem'></div>", unsafe_allow_html=True)
-        t.panel_label("Flagged Weapon / Sharp-Object Detections", f"{len(alerts)} real model detections above confidence threshold")
+        t.panel_label("Safety alerts", f"{len(alerts)} detected")
         adf = pd.DataFrame([
-            {
-                "Class": a["class_name"],
-                "Time (s)": a["time_s"],
-                "Frame": a["frame"],
-                "Confidence": f"{a['confidence']:.3f}",
-            }
+            {"Item": a["class_name"], "Time (s)": a["time_s"], "Frame": a["frame"], "Confidence": f"{a['confidence']:.0%}"}
             for a in alerts
         ])
-        st.dataframe(adf, width="stretch", hide_index=True, height=min(280, 42 + 35 * len(alerts)))
-    elif weapon_monitoring:
-        t.note("0 weapon or sharp-object detections above the configured confidence threshold in the analysed frames.")
+        st.dataframe(adf, width="stretch", hide_index=True, height=min(260, 42 + 35 * len(alerts)))
+    elif any(_is_alert(c) for c in active_classes):
+        t.note("No sharp objects or weapons detected above the confidence threshold.")
 
     if zones:
-        st.markdown("<div style='height:0.6rem'></div>", unsafe_allow_html=True)
-        t.panel_label("Occupancy Zones", "Unique confirmed visitors, peak counts and dwell time")
+        t.panel_label("Zones")
         zdf = pd.DataFrame([
             {
                 "Zone": z["name"],
-                "Unique Visitors": z["unique_visitors"],
+                "Visitors": z["unique_visitors"],
                 "Peak": z["peak_occupancy"],
-                "Peak Time": fmt_seconds(z["peak_time_s"]),
-                "Avg Occupancy": round(z["avg_occupancy"], 2),
-                "Avg Dwell (s)": z["avg_dwell_s"],
-                "Max Dwell (s)": z["max_dwell_s"],
+                "Avg": round(z["avg_occupancy"], 2),
+                "Avg dwell (s)": z["avg_dwell_s"],
             }
             for z in zones
         ])
         st.dataframe(zdf, width="stretch", hide_index=True)
 
     if line:
-        st.markdown("<div style='height:0.6rem'></div>", unsafe_allow_html=True)
-        t.panel_label(f"Line Crossings — {line['name']}", f"IN {line['entries']} · OUT {line['exits']} · Net {line['net']:+d}")
+        t.panel_label(f"Line crossings — {line['name']}", f"IN {line['entries']} · OUT {line['exits']}")
         events = line.get("events") or []
         if events:
             edf = pd.DataFrame([
-                {"Track ID": e["track_id"], "Direction": e["direction"].upper(), "Frame": e["frame"], "Time (s)": e["time_s"]}
+                {"ID": e["track_id"], "Direction": e["direction"].upper(), "Time (s)": e["time_s"]}
                 for e in events
             ])
-            st.dataframe(edf, width="stretch", hide_index=True, height=min(280, 42 + 35 * len(events)))
-        else:
-            t.note("No tracks crossed the configured line during the analysed frames.")
+            st.dataframe(edf, width="stretch", hide_index=True, height=min(260, 42 + 35 * len(events)))
 
 
 def _render_spatial_tab(base_url: str, job_id: str, res: dict[str, Any]) -> None:
@@ -415,33 +318,25 @@ def _render_spatial_tab(base_url: str, job_id: str, res: dict[str, Any]) -> None
 
     c1, c2 = st.columns(2, gap="large")
     with c1:
-        t.panel_label("Presence Heatmap", "Accumulated person-frame density")
-        hmode = st.radio("Heatmap mode", ["Overlay image", "Interactive grid"], horizontal=True, label_visibility="collapsed")
-        if hmode == "Overlay image" and "heatmap" in artifacts:
+        t.panel_label("Heatmap")
+        hmode = st.radio("Heatmap view", ["Overlay", "Interactive"], horizontal=True, label_visibility="collapsed")
+        if hmode == "Overlay" and "heatmap" in artifacts:
             try:
                 st.image(_fetch_artifact(base_url, job_id, "heatmap"), width="stretch")
             except ApiError as exc:
                 st.warning(str(exc))
         elif grid:
-            fig_hm = go.Figure(
-                go.Heatmap(
-                    z=grid,
-                    colorscale="Turbo",
-                    zmin=0,
-                    zmax=1,
-                    colorbar=dict(title="Density", thickness=10),
-                )
-            )
+            fig_hm = go.Figure(go.Heatmap(z=grid, colorscale="Turbo", zmin=0, zmax=1, colorbar=dict(thickness=10)))
             fig_hm.update_yaxes(autorange="reversed", scaleanchor="x")
-            fig_hm.update_layout(height=400, margin=dict(l=0, r=0, t=8, b=0))
+            fig_hm.update_layout(height=380, margin=dict(l=0, r=0, t=8, b=0))
             st.plotly_chart(fig_hm, width="stretch", config={"displayModeBar": False})
         else:
-            t.empty_state("No heatmap data", "No person detections were recorded.")
+            t.empty_state("No heatmap", "No people were detected in this clip.")
 
     with c2:
-        t.panel_label("Movement Trajectories", "Confirmed ByteTrack paths across the scene")
-        tmode = st.radio("Trajectory mode", ["Rendered paths", "Interactive explorer"], horizontal=True, label_visibility="collapsed")
-        if tmode == "Rendered paths" and "trajectories" in artifacts:
+        t.panel_label("Movement paths")
+        tmode = st.radio("Path view", ["Image", "Interactive"], horizontal=True, label_visibility="collapsed")
+        if tmode == "Image" and "trajectories" in artifacts:
             try:
                 st.image(_fetch_artifact(base_url, job_id, "trajectories"), width="stretch")
             except ApiError as exc:
@@ -451,9 +346,8 @@ def _render_spatial_tab(base_url: str, job_id: str, res: dict[str, Any]) -> None
                 rgb = bytes_to_rgb(_fetch_artifact(base_url, job_id, "background"))
                 if rgb is not None:
                     uri, pw, ph = rgb_to_data_uri(rgb, max_width=900)
-                    fig_t = charts.scene_figure(uri, pw, ph, w, h, height=400)
-                    tracks = [tr for tr in res.get("tracks", []) if tr["confirmed"]]
-                    for idx, tr in enumerate(tracks[:60]):
+                    fig_t = charts.scene_figure(uri, pw, ph, w, h, height=380)
+                    for idx, tr in enumerate([x for x in res.get("tracks", []) if x["confirmed"]][:60]):
                         pts = tr.get("points") or []
                         if len(pts) < 2:
                             continue
@@ -464,103 +358,57 @@ def _render_spatial_tab(base_url: str, job_id: str, res: dict[str, Any]) -> None
                                 mode="lines",
                                 name=f"ID {tr['track_id']}",
                                 line=dict(color=t.SERIES[idx % len(t.SERIES)], width=2),
-                                hovertemplate=f"Track #{tr['track_id']} · {tr['duration_s']:.1f}s · {tr['path_length_px']:.0f}px<extra></extra>",
                             )
                         )
                     st.plotly_chart(fig_t, width="stretch", config={"displayModeBar": False})
             except ApiError as exc:
                 st.warning(str(exc))
         else:
-            t.empty_state("No trajectory image", "Trajectory rendering was not produced.")
+            t.empty_state("No paths", "Trajectory overlay was not produced.")
 
 
 def _render_tracks_tab(res: dict[str, Any]) -> None:
     tracks = res.get("tracks") or []
-    t.panel_label("Tracked People Log", "Anonymous ByteTrack IDs — no identity recognition")
     if not tracks:
-        t.empty_state("No person tracks", "No people were tracked above the configured confidence threshold.")
+        t.empty_state("No people tracked", "No people were detected above the confidence threshold.")
         return
 
     only_conf = st.checkbox("Confirmed tracks only", value=True, key=f"conf_tbl_{res['job_id']}")
     filtered = [tr for tr in tracks if (tr["confirmed"] or not only_conf)]
     df = pd.DataFrame([
         {
-            "Track ID": tr["track_id"],
+            "ID": tr["track_id"],
             "Confirmed": tr["confirmed"],
-            "First (s)": tr["first_time_s"],
-            "Last (s)": tr["last_time_s"],
+            "Start (s)": tr["first_time_s"],
+            "End (s)": tr["last_time_s"],
             "Duration (s)": tr["duration_s"],
             "Frames": tr["frames_observed"],
-            "Mean Conf.": tr["mean_confidence"],
-            "Path (px)": tr["path_length_px"],
-            "Avg Speed (px/s)": tr["avg_speed_px_s"],
+            "Confidence": tr["mean_confidence"],
         }
         for tr in filtered
     ])
     st.dataframe(df, width="stretch", hide_index=True)
 
 
-def _render_debug_tab(client: TraceClient, job_id: str, res: dict[str, Any]) -> None:
+def _render_diagnostics_tab(client: TraceClient, job_id: str, res: dict[str, Any]) -> None:
     s = res["summary"]
     ts = res.get("timeseries") or []
     cfg = res.get("config") or {}
     vid = res["video"]
     has_raw_series = any(p.get("raw_people") is not None for p in ts)
 
-    t.panel_label(
-        "Raw YOLO vs. ByteTrack Comparison",
-        "Compare unfiltered per-frame YOLO person detections against active ByteTrack tracks",
-    )
     if has_raw_series:
         peak_raw = s.get("peak_raw_people")
-        avg_raw = s.get("avg_raw_people")
-        gap = (peak_raw - s["peak_people"]) if peak_raw is not None else 0
-        t.metric_strip([
-            ("Peak Raw YOLO", str(peak_raw), "people", f"at {fmt_seconds(s.get('peak_raw_people_time_s'))}", False),
-            ("Peak Tracked", str(s["peak_people"]), "people", f"at {fmt_seconds(s.get('peak_people_time_s'))}", True),
-            ("Peak Gap", f"{gap:+d}", "people", "raw minus tracked", False),
-            ("Avg Raw / Tracked", f"{avg_raw:.2f} / {s['avg_people']:.2f}", "", "per processed frame", False),
-        ])
-
+        t.panel_label("Raw detections vs. tracked people")
         df_ts = pd.DataFrame(ts)
         fig = go.Figure()
-        fig.add_trace(
-            go.Scatter(
-                x=df_ts["time_s"],
-                y=df_ts["raw_people"],
-                mode="lines",
-                name="Raw YOLO people",
-                line=dict(color=t.AMBER, width=1.8, dash="dot"),
-                hovertemplate="t=%{x:.2f}s · %{y} raw YOLO<extra></extra>",
-            )
-        )
-        fig.add_trace(
-            go.Scatter(
-                x=df_ts["time_s"],
-                y=df_ts["people"],
-                mode="lines",
-                name="ByteTrack active people",
-                line=dict(color=t.TEAL, width=2.2),
-                hovertemplate="t=%{x:.2f}s · %{y} tracked<extra></extra>",
-            )
-        )
-        fig.update_layout(
-            height=280,
-            xaxis_title="Time (s)",
-            yaxis_title="People",
-            yaxis=dict(rangemode="tozero"),
-            hovermode="x unified",
-        )
+        fig.add_trace(go.Scatter(x=df_ts["time_s"], y=df_ts["raw_people"], mode="lines", name="Raw detections", line=dict(color=t.AMBER, width=1.8, dash="dot")))
+        fig.add_trace(go.Scatter(x=df_ts["time_s"], y=df_ts["people"], mode="lines", name="Tracked", line=dict(color=t.BURNT, width=2.2)))
+        fig.update_layout(height=240, xaxis_title="Time (s)", yaxis_title="People", yaxis=dict(rangemode="tozero"), hovermode="x unified")
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
-    else:
-        t.note("This job was processed before per-frame raw detection logging was enabled. Use the Frame Inspector below to inspect any timestamp live.")
+        st.caption(f"Peak raw: {peak_raw} · Peak tracked: {s['peak_people']}")
 
-    st.markdown("<div style='height:0.6rem'></div>", unsafe_allow_html=True)
-    t.panel_label(
-        "Frame Inspector",
-        "Inspect exact raw YOLO detections (dashed amber) vs. active ByteTrack tracks (solid teal) at any timestamp",
-    )
-
+    t.panel_label("Frame inspector", "Inspect raw vs. tracked boxes at any timestamp")
     max_dur = float(vid.get("duration_s") or s.get("analysed_duration_s") or 60.0)
     default_t = float(s.get("peak_people_time_s") or 0.0)
     imgsz_opts = [320, 480, 640, 800, 960, 1280]
@@ -568,22 +416,21 @@ def _render_debug_tab(client: TraceClient, job_id: str, res: dict[str, Any]) -> 
     if cfg_imgsz not in imgsz_opts:
         cfg_imgsz = 640
 
-    c1, c2, c3, c4, c5 = st.columns([1.1, 1.0, 1.0, 1.0, 1.0], vertical_alignment="bottom")
-    inspect_t = c1.number_input("Timestamp (s)", 0.0, max(max_dur, 0.1), min(default_t, max_dur), 0.1, key=f"dbg_t_{job_id}")
-    inspect_imgsz = c2.selectbox("Image size", imgsz_opts, index=imgsz_opts.index(cfg_imgsz), key=f"dbg_sz_{job_id}")
-    inspect_conf = c3.number_input("Confidence", 0.05, 0.95, float(cfg.get("confidence") or 0.35), 0.05, key=f"dbg_c_{job_id}")
-    inspect_iou = c4.number_input("NMS IoU", 0.10, 0.95, float(cfg.get("iou") or 0.50), 0.05, key=f"dbg_i_{job_id}")
-    run_inspect = c5.button("Inspect Frame", type="primary", width="stretch", key=f"dbg_btn_{job_id}")
+    c1, c2, c3, c4 = st.columns([1, 1, 1, 1], vertical_alignment="bottom")
+    inspect_t = c1.number_input("Time (s)", 0.0, max(max_dur, 0.1), min(default_t, max_dur), 0.1, key=f"dbg_t_{job_id}")
+    inspect_imgsz = c2.selectbox("Size (px)", imgsz_opts, index=imgsz_opts.index(cfg_imgsz), key=f"dbg_sz_{job_id}")
+    inspect_conf = c3.number_input("Confidence", 0.05, 0.95, float(cfg.get("confidence") or 0.25), 0.05, key=f"dbg_c_{job_id}")
+    run_inspect = c4.button("Inspect Frame", type="primary", width="stretch", key=f"dbg_btn_{job_id}")
 
     state_key = f"dbg_res_{job_id}"
     if run_inspect:
-        with st.spinner("Running single-frame raw vs. tracked inspection…"):
+        with st.spinner("Inspecting frame…"):
             try:
                 st.session_state[state_key] = client.debug_frame(
                     job_id,
                     time_s=float(inspect_t),
                     confidence=float(inspect_conf),
-                    iou=float(inspect_iou),
+                    iou=float(cfg.get("iou") or 0.50),
                     imgsz=int(inspect_imgsz),
                 )
             except ApiError as exc:
@@ -593,34 +440,31 @@ def _render_debug_tab(client: TraceClient, job_id: str, res: dict[str, Any]) -> 
     if dbg:
         t.metric_strip([
             ("Frame", f"#{dbg['frame']}", "", f"{dbg['time_s']:.2f}s", False),
-            ("Raw YOLO People", str(dbg["raw_people"]), "", f"conf ≥ {dbg['confidence']:.2f}", False),
-            ("Tracked Active", str(dbg["tracked_people"]), "", "solid teal boxes", True),
-            ("Untracked (Raw Only)", str(dbg["untracked_people"]), "", "dashed amber boxes", False),
+            ("Raw", str(dbg["raw_people"]), "", "", False),
+            ("Tracked", str(dbg["tracked_people"]), "", "", True),
+            ("Untracked", str(dbg["untracked_people"]), "", "", False),
         ])
-        col_img, col_tbl = st.columns([1.25, 1], gap="large")
+        col_img, col_tbl = st.columns([1.3, 1], gap="large")
         with col_img:
             st.image(base64.b64decode(dbg["image_b64"]), width="stretch")
         with col_tbl:
             dets = dbg.get("detections") or []
             if dets:
-                rows = []
-                for d in dets:
-                    x1, y1, x2, y2 = d["bbox"]
-                    rows.append({
+                rows = [
+                    {
                         "Status": "Tracked" if d["status"] == "tracked" else "Raw only",
-                        "Track ID": f"#{d['track_id']}" if d["track_id"] is not None else "—",
-                        "Conf.": f"{d['confidence']:.3f}",
-                        "Box (W×H px)": f"{int(x2 - x1)}×{int(y2 - y1)}",
-                    })
+                        "ID": f"#{d['track_id']}" if d["track_id"] is not None else "—",
+                        "Conf.": f"{d['confidence']:.2f}",
+                    }
+                    for d in dets
+                ]
                 st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-            else:
-                t.empty_state("No detections", "YOLO found 0 people on this frame at these parameters.")
 
 
 def render(client: TraceClient, api_ok: bool) -> None:
     if not api_ok:
-        t.page_header("Analytics", kicker="Spatial Intelligence")
-        t.empty_state("API offline", "Start the backend service to inspect results.")
+        t.page_header("Results")
+        t.empty_state("Engine offline", "Start the backend service to view results.")
         return
 
     try:
@@ -631,8 +475,11 @@ def render(client: TraceClient, api_ok: bool) -> None:
 
     completed = [j for j in jobs if j["status"] == "completed"]
     if not completed:
-        t.page_header("Analytics", kicker="Spatial Intelligence")
-        t.empty_state("No completed analyses yet", "Run a clip from Video Analysis to inspect annotated playback, heatmaps, and occupancy charts here.")
+        t.page_header("Results")
+        t.empty_state("No results yet", "Upload a video to see annotated playback and counts here.")
+        if st.button("Upload a video", type="primary"):
+            st.session_state["nav"] = "Video"
+            st.rerun()
         return
 
     ids = [j["job_id"] for j in completed]
@@ -641,36 +488,28 @@ def render(client: TraceClient, api_ok: bool) -> None:
         selected = ids[0]
         st.session_state["selected_job"] = selected
 
-    labels = {j["job_id"]: f"{j['filename']}  (#{j['job_id'][:8]} · {j['created_at'][:16].replace('T', ' ')} UTC)" for j in completed}
+    labels = {j["job_id"]: f"{j['filename']} ({j['created_at'][:16].replace('T', ' ')})" for j in completed}
 
-    h_left, h_right = st.columns([2, 1.1], vertical_alignment="bottom")
-    with h_left:
-        t.page_header("Analytics", kicker="Spatial Intelligence")
-    with h_right:
-        chosen = st.selectbox("Select job", ids, index=ids.index(selected), format_func=lambda jid: labels[jid])
-        if chosen != selected:
-            st.session_state["selected_job"] = chosen
-            selected = chosen
+    h_l, h_sel, h_new = st.columns([1.3, 1.8, 0.9], vertical_alignment="bottom")
+    with h_l:
+        t.page_header("Results")
+    with h_sel:
+        if len(ids) > 1:
+            chosen = st.selectbox("Analysis", ids, index=ids.index(selected), format_func=lambda jid: labels[jid], label_visibility="collapsed")
+            if chosen != selected:
+                st.session_state["selected_job"] = chosen
+                selected = chosen
+    with h_new:
+        if st.button("New video", width="stretch"):
+            st.session_state["nav"] = "Video"
+            st.rerun()
 
     base_url = client.base.removesuffix("/api/v1")
     try:
         res = _fetch_results(base_url, selected)
     except ApiError as exc:
-        st.error(f"Could not load job results: {exc}")
+        st.error(f"Could not load results: {exc}")
         return
-
-    vid = res["video"]
-    proc = res["processing"]
-    mode_disp = _mode_label(proc.get("detection_mode", "person_only"))
-    t.meta_bar([
-        ("Video", vid["filename"]),
-        ("Resolution", f"{vid['width']}×{vid['height']}"),
-        ("FPS", f"{vid['fps']:.1f}"),
-        ("Mode", mode_disp),
-        ("Model", proc["model"]),
-        ("Device", proc["device"].upper()),
-        ("Codec", (proc.get("annotated_codec") or "none").upper()),
-    ])
 
     for wmsg in res.get("warnings") or []:
         st.warning(wmsg)
@@ -678,17 +517,12 @@ def render(client: TraceClient, api_ok: bool) -> None:
     _render_video_stage(base_url, selected, res)
     _render_metric_strip(res)
 
-    tab_a, tab_s, tab_t, tab_d = st.tabs([
-        "Occupancy & Detections",
-        "Heatmaps & Trajectories",
-        "Tracks Log",
-        "Debug: Raw vs. Tracked",
-    ])
-    with tab_a:
-        _render_analytics_tab(res)
+    tab_s, tab_m, tab_t, tab_d = st.tabs(["Summary", "Heatmap & Paths", "People Log", "Diagnostics"])
     with tab_s:
+        _render_summary_tab(res)
+    with tab_m:
         _render_spatial_tab(base_url, selected, res)
     with tab_t:
         _render_tracks_tab(res)
     with tab_d:
-        _render_debug_tab(client, selected, res)
+        _render_diagnostics_tab(client, selected, res)

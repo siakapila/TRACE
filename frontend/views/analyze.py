@@ -1,4 +1,4 @@
-"""'New Analysis' view: large video preview, intuitive upload controls and detection settings."""
+"""Video Analysis view: upload recorded footage or pick a sample clip."""
 
 from __future__ import annotations
 
@@ -21,30 +21,13 @@ SAMPLE_VIDEO = SAMPLE_DIR / "vtest.avi"
 SAMPLE_VIDEO_URL = "https://github.com/opencv/opencv/raw/4.x/samples/data/vtest.avi"
 
 SAMPLE_LABELS: dict[str, str] = {
-    "vtest.avi": "Pedestrians & Parked Cars — tracking, zones & heatmaps",
-    "traffic_cyclists.mp4": "Street Traffic & Pedestrians — multi-class cars & people",
-    "knife_cutting.mp4": "Kitchen Knife — sharp-object alert demo (YOLO-World)",
-    "scissors_cutting.mp4": "Scissors Cutting — sharp-object alert demo (YOLO11n COCO)",
+    "vtest.avi": "CCTV — Pedestrians & parked cars",
+    "cctv_knife_person.mp4": "CCTV — Person holding knife (safety demo)",
+    "cctv_gun_person.mp4": "CCTV — Person with handgun (safety demo)",
+    "traffic_cyclists.mp4": "Street — Traffic & pedestrians (multi-class)",
+    "motorcycles_crowd.mp4": "Street — Motorcycles, buses & crowd (multi-class)",
+    "cyclist_road.mp4": "Road — Cyclist & person (multi-class)",
 }
-
-
-def _available_samples() -> list[tuple[str, Path | None]]:
-    """Return (display_label, local_path_or_None) for built-in sample clips."""
-    found: dict[str, Path] = {}
-    if SAMPLE_DIR.exists():
-        for p in sorted(SAMPLE_DIR.iterdir()):
-            if p.is_file() and p.suffix.lower() in (".mp4", ".avi", ".mov") and p.stat().st_size > 0:
-                found[p.name] = p
-    items: list[tuple[str, Path | None]] = []
-    # Preserve curated order first
-    for fname, label in SAMPLE_LABELS.items():
-        if fname in found:
-            items.append((label, found.pop(fname)))
-        elif fname == "vtest.avi":
-            items.append((label, None))  # auto-downloads on demand
-    for fname, path in found.items():
-        items.append((f"{fname}", path))
-    return items
 
 SUPPORTED_MULTI_CLASSES = [
     "person",
@@ -64,8 +47,25 @@ DEFAULT_MULTI_CLASSES = ["person", "car", "bicycle", "motorcycle", "knife", "sci
 DEFAULT_OPEN_VOCAB_TEXT = "knife, gun, pistol, scissors, nail cutter, box cutter, blade, car, bicycle, motorcycle"
 
 DEFAULT_ZONES = pd.DataFrame(
-    [{"Enabled": False, "Zone": "Walkway Zone", "Points (x,y %)": "25,45; 75,45; 75,92; 25,92"}]
+    [{"Enabled": False, "Zone": "Walkway", "Points (x,y %)": "25,45; 75,45; 75,92; 25,92"}]
 )
+
+
+def _available_samples() -> list[tuple[str, Path | None]]:
+    found: dict[str, Path] = {}
+    if SAMPLE_DIR.exists():
+        for p in sorted(SAMPLE_DIR.iterdir()):
+            if p.is_file() and p.suffix.lower() in (".mp4", ".avi", ".mov") and p.stat().st_size > 0:
+                found[p.name] = p
+    items: list[tuple[str, Path | None]] = []
+    for fname, label in SAMPLE_LABELS.items():
+        if fname in found:
+            items.append((label, found.pop(fname)))
+        elif fname == "vtest.avi":
+            items.append((label, None))
+    for fname, path in found.items():
+        items.append((fname, path))
+    return items
 
 
 @st.cache_data(show_spinner=False, max_entries=6)
@@ -100,136 +100,17 @@ def _load_sample_bytes(path_str: str | None) -> bytes | None:
         return None
 
 
-def _detection_panel(is_sample: bool, high_res: bool = False) -> dict:
-    t.panel_label("Detection Mode")
-    mode_opts = [
-        "Person tracking (YOLO11n)",
-        "Multi-class COCO (YOLO11n)",
-        "Weapons & Custom Objects (YOLO-World)",
-    ]
-    pref_idx = {"person_only": 0, "multi_class": 1, "open_vocab": 2}.get(st.session_state.get("pref_mode", "multi_class"), 1)
-    mode_label = st.radio(
-        "Detection mode",
-        mode_opts,
-        index=pref_idx,
-        label_visibility="collapsed",
-        help="YOLO11n handles fast person tracking and standard COCO objects (including knife & scissors). "
-             "YOLO-World adds open-vocabulary detection for custom classes like gun, pistol, nail cutter, or blade.",
-    )
-    if mode_label.startswith("Weapons"):
-        detection_mode = "open_vocab"
-    elif mode_label.startswith("Multi-class"):
-        detection_mode = "multi_class"
-    else:
-        detection_mode = "person_only"
-
-    selected_classes = list(DEFAULT_MULTI_CLASSES)
-    custom_classes = ["person"] + [c.strip() for c in DEFAULT_OPEN_VOCAB_TEXT.split(",") if c.strip()]
-
-    if detection_mode == "multi_class":
-        selected_classes = st.multiselect(
-            "COCO classes to detect",
-            SUPPORTED_MULTI_CLASSES,
-            default=DEFAULT_MULTI_CLASSES,
-            help="'person' is always tracked with ByteTrack IDs; all selected classes are drawn with labels & confidence.",
-        )
-        if "person" not in selected_classes:
-            selected_classes = ["person"] + selected_classes
-    elif detection_mode == "open_vocab":
-        raw_vocab = st.text_area(
-            "Objects to detect (comma-separated, 'person' always included)",
-            value=DEFAULT_OPEN_VOCAB_TEXT,
-            height=78,
-            help="Pretrained YOLO-World v2 detects any listed object classes using text prompts. Weapon & sharp-object detections are highlighted in red.",
-        )
-        parsed = []
-        for tok in raw_vocab.replace("\n", ",").split(","):
-            name = " ".join(tok.strip().lower().split())
-            if name and name not in parsed and name != "person":
-                parsed.append(name[:40])
-        custom_classes = ["person"] + parsed[:24]
-        st.caption(
-            "Open-vocabulary YOLO-World v2 runs slower on CPU than YOLO11n — consider Frame stride 2–3 on long videos. "
-            "Small items (e.g. nail cutter, blade) require clear close-up visibility."
-        )
-
-    st.markdown("<div style='height:0.4rem'></div>", unsafe_allow_html=True)
-    t.panel_label("Parameters")
-    default_imgsz = 480 if is_sample else (960 if (high_res and detection_mode != "open_vocab") else int(st.session_state.get("pref_imgsz", 640)))
-    c1, c2 = st.columns(2)
-    conf = c1.slider(
-        "Confidence",
-        0.10,
-        0.90,
-        float(st.session_state.get("pref_conf", 0.25)),
-        0.05,
-        help="0.25 catches entering/distant people earlier; raise to 0.35–0.45 if you see false positives.",
-    )
-    imgsz = c2.select_slider(
-        "Image size",
-        [320, 480, 640, 800, 960, 1280],
-        value=default_imgsz,
-        help="Higher image size (960–1280) improves small/distant people and sharp-object recall on 1080p+ footage.",
-    )
-    if high_res and imgsz <= 640 and detection_mode != "open_vocab":
-        st.caption("Tip: For 1080p+ footage with distant people, 960 or 1280 detects people much earlier.")
-
-    c3, c4 = st.columns(2)
-    stride = c3.slider(
-        "Frame stride",
-        1,
-        5,
-        2 if detection_mode == "open_vocab" else 1,
-        help="Process every Nth frame to speed up CPU execution.",
-    )
-    max_frames = c4.number_input(
-        "Frame limit (0 = all)",
-        0,
-        1_000_000,
-        120 if is_sample else 0,
-        step=60,
-        help="Stop after N processed frames for fast previews.",
-    )
-    export = st.checkbox("Export annotated video (MP4)", value=True)
-
-    with st.expander("Tracking & debug fine-tuning", expanded=False):
-        a1, a2 = st.columns(2)
-        iou = a1.slider("NMS IoU", 0.30, 0.85, 0.50, 0.05, help="Higher IoU (0.65–0.70) keeps closely overlapping people in crowds.")
-        min_frames = a2.number_input("Min. track frames", 1, 120, 5)
-        trail = st.slider("Trail length", 0, 120, 40)
-        show_raw = st.checkbox(
-            "Overlay untracked raw YOLO detections (debug)",
-            value=False,
-            help="Draws dashed amber boxes for raw YOLO person detections not currently active in ByteTrack.",
-        )
-
-    return dict(
-        detection_mode=detection_mode,
-        classes=selected_classes,
-        custom_classes=custom_classes,
-        confidence=conf,
-        iou=iou,
-        imgsz=imgsz,
-        frame_stride=stride,
-        min_track_frames=int(min_frames),
-        max_frames=int(max_frames) or None,
-        trail_length=trail,
-        export_video=export,
-        show_raw_detections=show_raw,
-    )
-
-
 def _line_controls() -> dict | None:
-    enabled = st.checkbox("Enable entry / exit counting line", value=False)
+    enabled = st.checkbox("Add entry / exit counting line", value=False, key="vid_line_en")
     if not enabled:
         return None
-    name = st.text_input("Line label", "Entrance", max_chars=40)
+    name = st.text_input("Line label", "Entrance", max_chars=40, key="vid_line_name")
     c1, c2 = st.columns(2)
-    x1 = c1.number_input("Start X (%)", 0.0, 100.0, 10.0, 1.0)
-    y1 = c2.number_input("Start Y (%)", 0.0, 100.0, 58.0, 1.0)
-    x2 = c1.number_input("End X (%)", 0.0, 100.0, 90.0, 1.0)
-    y2 = c2.number_input("End Y (%)", 0.0, 100.0, 58.0, 1.0)
-    reverse = st.checkbox("Flip IN direction")
+    x1 = c1.number_input("Start X (%)", 0.0, 100.0, 10.0, 1.0, key="vid_lx1")
+    y1 = c2.number_input("Start Y (%)", 0.0, 100.0, 58.0, 1.0, key="vid_ly1")
+    x2 = c1.number_input("End X (%)", 0.0, 100.0, 90.0, 1.0, key="vid_lx2")
+    y2 = c2.number_input("End Y (%)", 0.0, 100.0, 58.0, 1.0, key="vid_ly2")
+    reverse = st.checkbox("Flip IN direction", key="vid_lrev")
     start, end = (x1 / 100, y1 / 100), (x2 / 100, y2 / 100)
     if reverse:
         start, end = end, start
@@ -237,7 +118,7 @@ def _line_controls() -> dict | None:
 
 
 def _zone_controls() -> tuple[list[dict], list[str]]:
-    st.caption("Format: `x,y; x,y; ...` in frame percentages (hover preview for coordinates).")
+    st.caption("Points in frame % (`x,y; x,y; ...`). Hover the video preview for coordinates.")
     df = st.data_editor(
         DEFAULT_ZONES,
         key="zones_editor",
@@ -267,21 +148,21 @@ def _zone_controls() -> tuple[list[dict], list[str]]:
         except ValueError as exc:
             errors.append(f"{name}: {exc}")
     if len(zones) > 8:
-        errors.append("Maximum 8 occupancy zones supported.")
+        errors.append("Maximum 8 zones supported.")
     return zones, errors
 
 
 def _submit_and_monitor(client: TraceClient, filename: str, data: bytes, config: dict) -> None:
     try:
-        with st.spinner("Uploading video to TRACE API…"):
+        with st.spinner("Uploading video…"):
             job = client.create_job(filename, data, config)
     except ApiError as exc:
-        st.error(f"Upload rejected: {exc}")
+        st.error(f"Could not start analysis: {exc}")
         return
 
     job_id = job["job_id"]
     st.session_state["active_job"] = job_id
-    bar = st.progress(0.0, text="Queued")
+    bar = st.progress(0.0, text="Starting analysis…")
     started = time.time()
     while True:
         try:
@@ -290,79 +171,206 @@ def _submit_and_monitor(client: TraceClient, filename: str, data: bytes, config:
             st.error(str(exc))
             return
         pct = float(job.get("progress") or 0.0)
-        bar.progress(
-            min(max(pct, 0.0), 1.0),
-            text=f"{job.get('message') or job['status']} · {pct * 100:.0f}% · {time.time() - started:.0f}s",
-        )
+        elapsed = int(time.time() - started)
+        stage = job.get("message") or job["status"]
+        bar.progress(min(max(pct, 0.0), 1.0), text=f"{stage} · {pct * 100:.0f}% ({elapsed}s)")
         if job["status"] == "completed":
             st.session_state["selected_job"] = job_id
-            st.session_state["pending_nav"] = "Analytics"
+            st.session_state["pending_nav"] = "Results"
             st.rerun()
         if job["status"] == "failed":
-            st.error(f"Processing failed: {job.get('error')}")
+            st.error(f"Analysis failed: {job.get('error')}")
             return
         time.sleep(0.8)
 
 
 def render(client: TraceClient, api_ok: bool) -> None:
-    t.page_header(
-        "Video Analysis",
-        "Upload recorded MP4, AVI, or MOV footage — or use the built-in sample clip — to run full YOLO + ByteTrack tracking, occupancy zones, heatmaps, and H.264 annotated export.",
-        kicker="Recorded Footage Pipeline",
-    )
+    t.page_header("Upload a video", "Analyse recorded footage and view detection results.")
 
-    left, right = st.columns([1.8, 1], gap="large")
+    left, right = st.columns([1.85, 1], gap="large")
 
-    # Right panel: neatly organised detection settings & spatial overlays
     with right:
         with st.container(border=True):
-            t.panel_label("Input Source")
             source_mode = st.radio(
-                "Input source",
-                ["Upload video", "Sample clips"],
+                "Source",
+                ["Upload file", "Try a sample"],
                 horizontal=True,
                 label_visibility="collapsed",
+                key="vid_source_mode",
             )
-            is_sample = source_mode != "Upload video"
+            is_sample = source_mode != "Upload file"
+
             selected_sample: tuple[str, Path | None] | None = None
+            upload = None
             if is_sample:
                 samples = _available_samples()
                 sample_labels = [lbl for lbl, _ in samples]
-                chosen_lbl = st.selectbox("Choose a sample clip", sample_labels, key="selected_sample_clip")
+                chosen_lbl = st.selectbox("Sample video", sample_labels, key="selected_sample_clip")
                 selected_sample = next(item for item in samples if item[0] == chosen_lbl)
-
-            upload = None
-            if not is_sample:
+            else:
                 upload = st.file_uploader(
-                    "Upload MP4, AVI or MOV",
+                    "Choose MP4, AVI or MOV",
                     type=["mp4", "avi", "mov"],
                     label_visibility="collapsed",
                 )
 
             high_res = False
             if not is_sample and upload is not None:
-                _, _probe_info = _preview(f"upload:{upload.name}:{upload.size}", Path(upload.name).suffix.lower(), upload.getvalue())
-                if _probe_info.get("width") and _probe_info.get("height"):
-                    high_res = max(_probe_info["width"], _probe_info["height"]) >= 1280
+                _, probe = _preview(f"upload:{upload.name}:{upload.size}", Path(upload.name).suffix.lower(), upload.getvalue())
+                if probe.get("width") and probe.get("height"):
+                    high_res = max(probe["width"], probe["height"]) >= 1280
 
-            st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
-            config = _detection_panel(is_sample=is_sample, high_res=high_res)
+            mode_opts = ["People & objects", "People only", "Safety & custom items"]
+            pref_idx = {"multi_class": 0, "person_only": 1, "open_vocab": 2}.get(
+                st.session_state.get("pref_mode", "multi_class"), 0
+            )
+            mode_label = st.radio("What to detect", mode_opts, index=pref_idx, key="vid_mode")
+            if mode_label == "Safety & custom items":
+                detection_mode = "open_vocab"
+            elif mode_label == "People only":
+                detection_mode = "person_only"
+            else:
+                detection_mode = "multi_class"
 
-        with st.expander("Counting line (optional)", expanded=False):
+            selected_classes = list(DEFAULT_MULTI_CLASSES)
+            custom_classes = ["person"] + [c.strip() for c in DEFAULT_OPEN_VOCAB_TEXT.split(",") if c.strip()]
+
+            if detection_mode == "open_vocab":
+                raw_vocab = st.text_area(
+                    "Items to look for (comma-separated)",
+                    value=DEFAULT_OPEN_VOCAB_TEXT,
+                    height=74,
+                    key="vid_custom_vocab",
+                )
+                parsed = []
+                for tok in raw_vocab.replace("\n", ",").split(","):
+                    name = " ".join(tok.strip().lower().split())
+                    if name and name not in parsed and name != "person":
+                        parsed.append(name[:40])
+                custom_classes = ["person"] + parsed[:24]
+
+            run_slot = st.container()
+
+        # Advanced options hidden until needed
+        default_imgsz = (
+            480
+            if is_sample
+            else (960 if (high_res and detection_mode != "open_vocab") else int(st.session_state.get("pref_imgsz", 640)))
+        )
+        with st.expander("Advanced options", expanded=False):
+            if detection_mode == "multi_class":
+                selected_classes = st.multiselect(
+                    "Object categories",
+                    SUPPORTED_MULTI_CLASSES,
+                    default=DEFAULT_MULTI_CLASSES,
+                    key="vid_multi_classes",
+                )
+                if "person" not in selected_classes:
+                    selected_classes = ["person"] + selected_classes
+
+            c1, c2 = st.columns(2)
+            conf = c1.slider(
+                "Sensitivity (confidence)",
+                0.10,
+                0.90,
+                float(st.session_state.get("pref_conf", 0.25)),
+                0.05,
+                key="vid_conf",
+            )
+            imgsz = c2.select_slider(
+                "Detail level (px)",
+                [320, 480, 640, 800, 960, 1280],
+                value=default_imgsz,
+                key="vid_imgsz",
+            )
+
+            c3, c4 = st.columns(2)
+            stride = c3.slider(
+                "Frame stride",
+                1,
+                5,
+                2 if detection_mode == "open_vocab" else 1,
+                key="vid_stride",
+            )
+            max_frames = c4.number_input(
+                "Frame limit (0 = full)",
+                0,
+                1_000_000,
+                120 if is_sample else 0,
+                step=60,
+                key="vid_max_frames",
+            )
+
+            export = st.checkbox("Export annotated MP4 video", value=True, key="vid_export")
+
+            a1, a2 = st.columns(2)
+            iou = a1.slider("Overlap filter (IoU)", 0.30, 0.85, float(st.session_state.get("pref_iou", 0.50)), 0.05, key="vid_iou")
+            min_frames = a2.number_input("Min. track frames", 1, 120, 5, key="vid_min_frames")
+            trail = st.slider("Motion trail length", 0, 120, 40, key="vid_trail")
+            show_raw = st.checkbox("Show untracked raw detections", value=False, key="vid_show_raw")
+
+            st.divider()
             line = _line_controls()
-        with st.expander("Occupancy zones (optional)", expanded=False):
             zones, zone_errors = _zone_controls()
+
         for err in zone_errors:
             st.warning(err)
 
-        config.update(line=line, zones=zones)
-        run_slot = st.container()
+        config = dict(
+            detection_mode=detection_mode,
+            classes=selected_classes,
+            custom_classes=custom_classes,
+            confidence=conf,
+            iou=iou,
+            imgsz=imgsz,
+            frame_stride=stride,
+            min_track_frames=int(min_frames),
+            max_frames=int(max_frames) or None,
+            trail_length=trail,
+            export_video=export,
+            show_raw_detections=show_raw,
+            line=line,
+            zones=zones,
+        )
 
-    # Left panel: adjustable video preview monitor
+    # Left panel: video preview as main focus
     with left:
-        ph_l, ph_r = st.columns([2, 1], vertical_alignment="center")
+        if is_sample:
+            s_path = selected_sample[1] if selected_sample else None
+            filename = s_path.name if s_path else "vtest.avi"
+            suffix = s_path.suffix.lower() if s_path else ".avi"
+            data = _load_sample_bytes(str(s_path) if s_path else None)
+            if not data:
+                st.error("Could not load the sample clip. Try uploading a video file instead.")
+                return
+            cache_key = f"sample:{filename}:{len(data)}"
+        else:
+            if upload is None:
+                t.empty_state(
+                    "Select a video to begin",
+                    "Upload an MP4, AVI or MOV file — or switch to Try a sample to test immediately.",
+                )
+                with run_slot:
+                    st.button("Analyse Video", type="primary", width="stretch", disabled=True)
+                return
+            filename = upload.name
+            suffix = Path(upload.name).suffix.lower()
+            data = upload.getvalue()
+            cache_key = f"upload:{filename}:{upload.size}"
+
+        img, info = _preview(cache_key, suffix, data)
+        if img is None:
+            st.error("Could not read video frames. Please check that the file is a valid MP4, AVI or MOV.")
+            return
+
+        uri, pw, ph = img
+        w, h = info["width"], info["height"]
+        fps, frames = info["fps"], info["frames"]
+
+        ph_l, ph_r = st.columns([2.2, 1], vertical_alignment="center")
         with ph_l:
-            t.panel_label("Video Preview", "Hover frame for X / Y (%)")
+            dur = f"{frames / fps:.1f}s" if fps and frames else "—"
+            t.meta_bar([("File", filename), ("Size", f"{w}×{h}"), ("Duration", dur)])
         with ph_r:
             preview_size = st.radio(
                 "Preview size",
@@ -372,49 +380,9 @@ def render(client: TraceClient, api_ok: bool) -> None:
                 key="analyze_preview_size",
                 label_visibility="collapsed",
             )
-        max_h = {"Compact": 340, "Medium": 460, "Large": 620}[preview_size]
+        max_h = {"Compact": 320, "Medium": 450, "Large": 600}[preview_size]
 
-        if is_sample:
-            s_path = selected_sample[1] if selected_sample else None
-            filename = s_path.name if s_path else "vtest.avi"
-            suffix = s_path.suffix.lower() if s_path else ".avi"
-            data = _load_sample_bytes(str(s_path) if s_path else None)
-            if not data:
-                st.error("Could not load the sample clip. Upload an MP4, AVI or MOV file instead.")
-                return
-            cache_key = f"sample:{filename}:{len(data)}"
-        else:
-            if upload is None:
-                t.empty_state(
-                    "No video loaded",
-                    "Upload an MP4, AVI or MOV file on the right — or switch to the built-in sample clip "
-                    "to test person tracking and multi-class detection immediately.",
-                )
-                with run_slot:
-                    st.button("Start Analysis", type="primary", width="stretch", disabled=True)
-                return
-            filename = upload.name
-            suffix = Path(upload.name).suffix.lower()
-            data = upload.getvalue()
-            cache_key = f"upload:{filename}:{upload.size}"
-
-        img, info = _preview(cache_key, suffix, data)
-        if img is None:
-            st.error("Unable to decode video frames. Verify the file is a valid MP4, AVI or MOV.")
-            return
-
-        uri, pw, ph = img
-        w, h = info["width"], info["height"]
-        fps, frames = info["fps"], info["frames"]
-        t.meta_bar([
-            ("File", filename),
-            ("Resolution", f"{w}×{h}"),
-            ("FPS", f"{fps:.1f}" if fps else "unknown"),
-            ("Duration", f"{frames / fps:.1f}s" if fps and frames else "unknown"),
-            ("Size", f"{len(data) / 1e6:.1f} MB"),
-        ])
-
-        fig = charts.scene_figure(uri, pw, ph, 100, 100, height=min(max_h, int(max_h * ph / pw) + 80))
+        fig = charts.scene_figure(uri, pw, ph, 100, 100, height=min(max_h, int(max_h * ph / pw) + 70))
         for i, z in enumerate(zones):
             charts.add_zone(fig, [(x * 100, y * 100) for x, y in z["points"]], z["name"], t.SERIES[(i + 1) % len(t.SERIES)])
         if line:
@@ -427,26 +395,14 @@ def render(client: TraceClient, api_ok: bool) -> None:
             )
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
-        if fps and frames:
-            n = max(1, (frames + config["frame_stride"] - 1) // config["frame_stride"])
-            if config["max_frames"]:
-                n = min(n, config["max_frames"])
-            if config["detection_mode"] == "open_vocab":
-                mode_txt = f"YOLO-World Open-Vocab ({len(config['custom_classes'])} classes)"
-            elif config["detection_mode"] == "multi_class":
-                mode_txt = "Multi-class (" + ", ".join(config["classes"]) + ")"
-            else:
-                mode_txt = "Person tracking"
-            t.note(f"{n:,} frames queued · Mode: {mode_txt} · Running on CPU")
-
     with run_slot:
         clicked = st.button(
-            "Start Analysis",
+            "Analyse Video",
             type="primary",
             width="stretch",
             disabled=bool(zone_errors) or not api_ok,
         )
         if not api_ok:
-            st.caption("Backend API is offline.")
+            st.caption("Engine is offline.")
         if clicked:
             _submit_and_monitor(client, filename, data, config)
