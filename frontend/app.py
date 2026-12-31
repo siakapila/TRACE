@@ -99,11 +99,13 @@ client = TraceClient(api_url)
 health = client.health()
 api_ok = health is not None
 
+st.markdown('<div class="ed-nav-anchor"></div>', unsafe_allow_html=True)
 nav_brand, nav_btns = st.columns([1.0, 3.0], vertical_alignment="center")
 with nav_brand:
     st.markdown(t.brand(), unsafe_allow_html=True)
 
 with nav_btns:
+    st.markdown('<div class="ed-nav-row-anchor"></div>', unsafe_allow_html=True)
     bcols = st.columns(len(PAGES), gap="small")
     current = st.session_state["nav"]
     for col, label in zip(bcols, PAGES):

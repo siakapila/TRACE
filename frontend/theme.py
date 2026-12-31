@@ -59,6 +59,10 @@ html, body, [class*="css"], .stApp, button, input, textarea, select {{
 .stApp {{
   background-color: {CREAM};
   font-size: 16px;
+  overflow-x: hidden;
+}}
+.ed-nav-anchor, .ed-nav-row-anchor {{
+  display: none;
 }}
 #MainMenu, footer, [data-testid="stDecoration"], [data-testid="collapsedControl"] {{ display: none !important; }}
 section[data-testid="stSidebar"] {{ display: none !important; }}
@@ -493,29 +497,78 @@ video {{
   }}
 }}
 
-/* Mobile responsiveness */
-@media (max-width: 640px) {{
+/* Mobile & tablet responsiveness */
+@media (max-width: 768px) {{
   .block-container {{
-    padding-top: 0.75rem;
+    padding-top: 0.7rem;
     padding-left: 0.85rem;
     padding-right: 0.85rem;
-    padding-bottom: 2.2rem;
+    padding-bottom: 1.5rem;
+  }}
+  /* Keep top navigation buttons in one horizontal row instead of stacking vertically */
+  div:has(> div > .ed-nav-row-anchor) + div[data-testid="stHorizontalBlock"] {{
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 0.28rem !important;
+    flex-direction: row !important;
+  }}
+  div:has(> div > .ed-nav-row-anchor) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 0 !important;
+  }}
+  div:has(> div > .ed-nav-row-anchor) + div[data-testid="stHorizontalBlock"] button {{
+    min-height: 38px !important;
+    padding: 0.35rem 0.2rem !important;
+    font-size: 0.78rem !important;
+    white-space: nowrap !important;
+  }}
+  /* Prevent iOS Safari auto-zoom on input focus */
+  input, textarea, select {{
+    font-size: 16px !important;
+  }}
+  /* Let horizontal radio controls wrap cleanly on narrow screens */
+  div[role="radiogroup"] {{
+    flex-wrap: wrap !important;
+    gap: 0.45rem 0.8rem !important;
   }}
   .ed-home-wrap {{
-    margin-top: 0.8rem;
+    margin: 0.5rem auto 0.8rem auto;
+  }}
+  .ed-home-title {{
+    font-size: 1.75rem;
+  }}
+  .ed-home-sub {{
+    font-size: 0.96rem;
+    margin-bottom: 1rem;
   }}
   .ed-choice-card {{
-    padding: 1.2rem 1.15rem 0.9rem 1.15rem;
+    padding: 1.1rem 1.05rem 0.85rem 1.05rem;
+    margin-bottom: 0.45rem;
+  }}
+  .ed-choice-icon {{
+    width: 34px;
+    height: 34px;
+    margin-bottom: 0.6rem;
+  }}
+  .ed-choice-title {{
+    font-size: 1.22rem;
+  }}
+  .ed-choice-desc {{
+    font-size: 0.9rem;
+  }}
+  .ed-header {{
+    margin-bottom: 0.65rem;
   }}
   .ed-strip {{
     grid-template-columns: repeat(2, 1fr);
   }}
   .ed-cell {{
     border-bottom: 1px solid {BORDER};
-    padding: 0.75rem 0.85rem;
+    padding: 0.7rem 0.8rem;
   }}
   .ed-cell-v {{
-    font-size: 1.38rem;
+    font-size: 1.35rem;
   }}
   .stButton > button, .stDownloadButton > button {{
     min-height: 44px;
@@ -523,7 +576,17 @@ video {{
     padding: 0.45rem 0.75rem;
   }}
   video {{
-    max-height: 46vh;
+    max-height: 44vh;
+  }}
+  .ed-empty {{
+    padding: 1.8rem 1rem;
+  }}
+  /* Keep signature clean in flow on mobile so it never overlaps buttons */
+  .ed-signature {{
+    position: static;
+    display: table;
+    margin: 1.6rem auto 0.4rem auto;
+    pointer-events: auto;
   }}
 }}
 </style>
