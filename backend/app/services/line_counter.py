@@ -1,16 +1,4 @@
-"""Directional entry/exit counting across a virtual line.
-
-How it works
-------------
-For every track we remember which *side* of the line its anchor point was last
-seen on. When the anchor appears on the opposite side **and** the movement
-segment actually intersects the drawn line segment (not just its infinite
-extension), a crossing event is recorded.
-
-To avoid double counting from bounding-box jitter while someone stands on the
-line, a hysteresis band of ``margin_px`` is used: positions closer to the line
-than the margin never update the remembered side.
-"""
+"""Directional entry/exit line counting with a hysteresis band."""
 
 from __future__ import annotations
 

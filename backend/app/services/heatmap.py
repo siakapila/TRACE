@@ -1,10 +1,4 @@
-"""Presence heatmaps.
-
-Every processed frame, each tracked person's anchor point adds +1 to a
-down-scaled accumulation grid. The result measures *person-frames* per
-location - i.e. where people spend time, not just where they pass. The grid is
-blurred, normalised and colour-mapped for display.
-"""
+"""Presence density heatmap accumulator and overlay renderer."""
 
 from __future__ import annotations
 

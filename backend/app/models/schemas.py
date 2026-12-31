@@ -92,9 +92,7 @@ def _shoelace_area(points: list[Point]) -> float:
     return abs(area) / 2.0
 
 
-# --------------------------------------------------------------------------- #
-# Processing configuration
-# --------------------------------------------------------------------------- #
+# Processing config
 class LineConfig(BaseModel):
     """A virtual counting line from ``start`` to ``end``.
 
@@ -221,9 +219,7 @@ class ProcessingConfig(BaseModel):
         return v
 
 
-# --------------------------------------------------------------------------- #
-# Results
-# --------------------------------------------------------------------------- #
+# Result schemas
 class VideoMetadata(BaseModel):
     filename: str
     width: int
@@ -352,9 +348,7 @@ class AnalyticsResult(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
-# --------------------------------------------------------------------------- #
-# Jobs
-# --------------------------------------------------------------------------- #
+# Job records
 class JobStatus(str, Enum):
     queued = "queued"
     processing = "processing"
@@ -406,9 +400,7 @@ class FrameDebugResult(BaseModel):
     image_b64: str
 
 
-# --------------------------------------------------------------------------- #
-# Live RTSP / Real-time monitoring
-# --------------------------------------------------------------------------- #
+# Live stream schemas
 class LiveStreamConfig(BaseModel):
     source: str = Field(
         "simulated",

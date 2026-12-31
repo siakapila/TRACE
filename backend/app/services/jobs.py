@@ -1,12 +1,4 @@
-"""Background job management.
-
-Uploads are processed asynchronously in a small thread pool so the API stays
-responsive. Each job lives in ``<data_dir>/jobs/<job_id>/`` with:
-
-* ``input.<ext>``      the uploaded video
-* ``job.json``         status record (survives API restarts)
-* ``results.json`` and rendered artefacts once completed
-"""
+"""Background job management and on-disk persistence."""
 
 from __future__ import annotations
 
@@ -47,7 +39,6 @@ class JobManager:
         self._jobs: dict[str, JobRecord] = {}
         self._recover()
 
-    # ------------------------------------------------------------------ utils
     def _job_dir(self, job_id: str) -> Path:
         if not _JOB_ID_RE.match(job_id):  # also blocks path traversal
             raise JobNotFoundError(f"Job '{job_id}' not found")
@@ -79,7 +70,6 @@ class JobManager:
                 path.write_text(record.model_dump_json(indent=2), encoding="utf-8")
             self._jobs[record.job_id] = record
 
-    # ------------------------------------------------------------------- API
     def new_job_dir(self) -> tuple[str, Path]:
         job_id = uuid.uuid4().hex[:12]
         path = self.jobs_dir / job_id

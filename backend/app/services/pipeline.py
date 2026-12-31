@@ -1,13 +1,4 @@
-"""End-to-end video analysis pipeline.
-
-For each processed frame:
-
-    decode -> detect + track -> update trajectories / heatmap / line / zones
-           -> annotate -> write frame
-
-Everything reported in :class:`AnalyticsResult` is computed from what the
-tracker actually returned; nothing is estimated or synthesised.
-"""
+"""Video analysis pipeline."""
 
 from __future__ import annotations
 
@@ -83,7 +74,6 @@ class VideoAnalyzer:
         report(0.0, "Loading model")
         tracker = self.tracker_factory(config, fps / stride)
 
-        # --- analytics components -------------------------------------------
         diag = (w * w + h * h) ** 0.5
         line_counter = None
         if config.line:
@@ -231,7 +221,6 @@ class VideoAnalyzer:
             raise InvalidVideoError("No frames could be decoded from the video.")
         frames_read = frame_idx + 1
 
-        # --- artefacts ------------------------------------------------------
         report(0.96, "Rendering artefacts")
         artifacts: list[str] = []
         annotated_codec = None
@@ -259,7 +248,6 @@ class VideoAnalyzer:
             cv2.imwrite(str(output_dir / ARTIFACT_FILES["trajectories"]), traj_img)
             artifacts += ["background", "heatmap", "trajectories"]
 
-        # --- metrics --------------------------------------------------------
         confirmed = trajectories.confirmed_ids(config.min_track_frames)
         people_counts = [p.people for p in timeseries]
         raw_counts = [p.raw_people if p.raw_people is not None else p.people for p in timeseries]

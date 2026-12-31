@@ -148,7 +148,6 @@ class LiveStreamManager:
             else:
                 time.sleep(0.05)
 
-    # ------------------------------------------------------------------ worker
     def _resolve_source(self, source_raw: str) -> tuple[str, str, bool]:
         """Return ``(capture_target, source_kind, is_looping_file)``."""
         if source_raw.lower() == "simulated":

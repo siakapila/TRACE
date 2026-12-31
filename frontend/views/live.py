@@ -37,7 +37,6 @@ def _render_live_stage(client: TraceClient) -> None:
     elif running:
         t.empty_state("Connecting to stream…", "Initialising YOLO model and reading live video frames.")
 
-    # Compact editorial live telemetry strip
     cur_cls = st_data.get("current_classes") or {}
     other_cnt = sum(v for k, v in cur_cls.items() if k != "person")
     cls_summary = ", ".join(f"{k}: {v}" for k, v in cur_cls.items()) or "none in frame"
@@ -67,7 +66,6 @@ def _render_live_stage(client: TraceClient) -> None:
             f"— {len(alerts)} recent alert(s)."
         )
 
-    # Rolling live occupancy chart + cumulative class totals
     hist = st_data.get("history") or []
     totals = st_data.get("total_class_detections") or {}
     if len(hist) >= 2:

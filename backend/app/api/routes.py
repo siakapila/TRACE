@@ -191,9 +191,7 @@ def delete_job(job_id: str, jobs: JobManager = Depends(get_jobs)) -> None:
     jobs.delete(job_id)
 
 
-# --------------------------------------------------------------------------- #
-# Live RTSP / Real-time monitoring
-# --------------------------------------------------------------------------- #
+# Live stream routes
 @router.post("/live/start", response_model=LiveStreamStatus, tags=["live"])
 def start_live_stream(
     config: LiveStreamConfig,
