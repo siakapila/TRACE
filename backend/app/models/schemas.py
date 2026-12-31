@@ -408,6 +408,21 @@ class LiveStreamConfig(BaseModel):
         max_length=512,
         description="RTSP URL (e.g. rtsp://127.0.0.1:8554/trace) or 'simulated' for built-in real-time feed",
     )
+    demo_clip: str | None = Field(
+        None,
+        max_length=128,
+        description="Optional filename from sample_videos/ to stream when source='simulated'",
+    )
+    username: str | None = Field(
+        None,
+        max_length=128,
+        description="Optional camera username (applied to RTSP/HTTP URL in memory only, never persisted or returned)",
+    )
+    password: str | None = Field(
+        None,
+        max_length=256,
+        description="Optional camera password (applied to RTSP/HTTP URL in memory only, never persisted or returned)",
+    )
     detection_mode: Literal["person_only", "multi_class", "open_vocab"] = "multi_class"
     classes: list[str] = Field(default_factory=lambda: list(DEFAULT_MULTI_CLASSES))
     custom_classes: list[str] = Field(default_factory=lambda: list(DEFAULT_OPEN_VOCAB_CLASSES), max_length=25)
@@ -444,6 +459,7 @@ class LiveStreamStatus(BaseModel):
     state: Literal["idle", "connecting", "running", "reconnecting", "error"]
     source: str = ""
     source_kind: str = ""
+    is_demo: bool = False
     model: str = ""
     detection_mode: str = "multi_class"
     classes: list[str] = Field(default_factory=list)

@@ -9,6 +9,7 @@ __pycache__/
 outputs/
 tools/
 *.mp4
+!sample_videos/*.mp4
 *.avi
 *.pt
 *.onnx

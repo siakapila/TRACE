@@ -11,6 +11,7 @@ import urllib.request
 from collections import Counter, deque
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import cv2
 import numpy as np
@@ -59,6 +60,48 @@ def _open_rtsp_capture(url: str) -> cv2.VideoCapture:
     return cap
 
 
+def _inject_credentials(url: str, username: str | None, password: str | None) -> str:
+    """Attach optional username/password to an RTSP/HTTP URL in memory."""
+    user = (username or "").strip()
+    pwd = password or ""
+    if not user and not pwd:
+        return url
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if not host:
+        return url
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    port = f":{parts.port}" if parts.port else ""
+    auth = f"{quote(user, safe='')}:{quote(pwd, safe='')}" if pwd else quote(user, safe="")
+    netloc = f"{auth}@{host}{port}"
+    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
+def _sanitize_source(url: str) -> str:
+    """Strip passwords (and credentials) from stream URLs before returning or logging."""
+    try:
+        parts = urlsplit(url)
+        if not parts.scheme or not parts.hostname:
+            return url
+        host = parts.hostname
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        port = f":{parts.port}" if parts.port else ""
+        netloc = f"{host}{port}"
+        return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+    except Exception:
+        return "rtsp://<camera>"
+
+
+def _is_local_sim_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+        return (parts.hostname in {"127.0.0.1", "localhost"}) and (parts.port == 8554) and (parts.path.rstrip("/") == "/trace")
+    except Exception:
+        return False
+
+
 def _probe_rtsp(url: str, timeout_s: float = 2.5) -> bool:
     """Quick TCP reachability check before handing an RTSP URL to OpenCV."""
     import socket
@@ -95,13 +138,17 @@ class LiveStreamManager:
             raise TraceError("Stream source must be 'simulated' or an RTSP / HTTP stream URL (e.g. rtsp://...).")
 
         self._stop_event.clear()
+        is_demo = source_raw.lower() == "simulated" or _is_local_sim_url(source_raw)
+        display_source = "Demo feed" if source_raw.lower() == "simulated" else _sanitize_source(source_raw)
         with self._lock:
             self._latest_jpeg = None
             self._frame_seq = 0
             self._status = LiveStreamStatus(
                 running=True,
                 state="connecting",
-                source=source_raw,
+                source=display_source,
+                source_kind="Demo feed" if is_demo else "Live camera",
+                is_demo=is_demo,
                 detection_mode=config.detection_mode,
                 classes=config.to_processing_config().active_classes(),
             )
@@ -148,28 +195,61 @@ class LiveStreamManager:
             else:
                 time.sleep(0.05)
 
-    def _resolve_source(self, source_raw: str) -> tuple[str, str, bool]:
-        """Return ``(capture_target, source_kind, is_looping_file)``."""
+    def _resolve_source(
+        self,
+        source_raw: str,
+        username: str | None = None,
+        password: str | None = None,
+        demo_clip: str | None = None,
+    ) -> tuple[str, str, str, bool, bool]:
+        """Return ``(capture_target, display_source, source_kind, is_looping_file, is_demo)``."""
         if source_raw.lower() == "simulated":
+            if demo_clip:
+                safe_name = Path(demo_clip).name
+                candidate = PROJECT_ROOT / "sample_videos" / safe_name
+                if safe_name == demo_clip and candidate.is_file() and candidate.stat().st_size > 0:
+                    if safe_name == "vtest.avi" and _probe_rtsp(DEFAULT_RTSP_SIM_URL, timeout_s=0.6):
+                        return DEFAULT_RTSP_SIM_URL, DEFAULT_RTSP_SIM_URL, "Demo feed (simulated RTSP)", False, True
+                    return str(candidate), safe_name, f"Demo feed ({safe_name})", True, True
             if _probe_rtsp(DEFAULT_RTSP_SIM_URL, timeout_s=0.6):
-                return DEFAULT_RTSP_SIM_URL, "rtsp (simulated MediaMTX)", False
-            return str(_ensure_sample_video()), "simulated live feed (real-time loop)", True
-        return source_raw, "rtsp", False
+                return DEFAULT_RTSP_SIM_URL, DEFAULT_RTSP_SIM_URL, "Demo feed (simulated RTSP)", False, True
+            return str(_ensure_sample_video()), "vtest.avi", "Demo feed (recorded loop)", True, True
+        capture_url = _inject_credentials(source_raw, username, password)
+        display_url = _sanitize_source(capture_url)
+        is_demo = _is_local_sim_url(capture_url)
+        if is_demo:
+            kind = "Demo feed (simulated RTSP)"
+        elif capture_url.lower().startswith(("http://", "https://")):
+            kind = "Live camera (HTTP)"
+        else:
+            kind = "Live camera (RTSP)"
+        return capture_url, display_url, kind, False, is_demo
 
     def _run_loop(self, config: LiveStreamConfig) -> None:
         proc_cfg = config.to_processing_config()
         try:
-            target, kind, is_file = self._resolve_source(config.source.strip())
+            target, display_source, kind, is_file, is_demo = self._resolve_source(
+                config.source.strip(),
+                username=config.username,
+                password=config.password,
+                demo_clip=config.demo_clip,
+            )
             with self._lock:
-                self._status = self._status.model_copy(update={"source": target, "source_kind": kind})
+                self._status = self._status.model_copy(
+                    update={"source": display_source, "source_kind": kind, "is_demo": is_demo}
+                )
 
             if not is_file and target.lower().startswith(("rtsp://", "rtsps://")):
                 if not _probe_rtsp(target, timeout_s=4.0):
-                    raise RuntimeError(f"Cannot connect to RTSP endpoint '{target}'. Verify the camera or MediaMTX server is running.")
+                    raise RuntimeError(
+                        f"Cannot reach camera at '{display_source}'. Check the camera URL, port, and network."
+                    )
 
             cap = cv2.VideoCapture(target) if is_file else _open_rtsp_capture(target)
             if not cap.isOpened():
-                raise RuntimeError(f"OpenCV could not open live stream '{target}'.")
+                raise RuntimeError(
+                    f"Could not open stream '{display_source}'. Verify the URL and credentials."
+                )
 
             src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
             if not (1.0 <= src_fps <= 120.0):
@@ -260,7 +340,7 @@ class LiveStreamManager:
                     live_fps = sum(fps_window) / len(fps_window)
 
                     hud = [
-                        ("LIVE", f"{live_fps:4.1f} fps"),
+                        ("DEMO" if is_demo else "LIVE", f"{live_fps:4.1f} fps"),
                         ("People", str(len(person_dets))),
                         ("Tracked", str(confirmed_count)),
                     ]
@@ -283,8 +363,9 @@ class LiveStreamManager:
                             self._status = LiveStreamStatus(
                                 running=True,
                                 state="running",
-                                source=target,
+                                source=display_source,
                                 source_kind=kind,
+                                is_demo=is_demo,
                                 model=getattr(tracker, "name", type(tracker).__name__),
                                 detection_mode=proc_cfg.detection_mode,
                                 classes=proc_cfg.active_classes(),

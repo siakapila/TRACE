@@ -146,6 +146,7 @@ def test_live_stream_endpoints_reject_invalid_source_and_run_simulated(client, v
         time.sleep(0.1)
     assert st["state"] == "running" and st["frames_processed"] >= 2
     assert st["people_in_frame"] == 2
+    assert st["is_demo"] is True
 
     frame_resp = client.get("/api/v1/live/frame.jpg")
     assert frame_resp.status_code == 200 and frame_resp.headers["content-type"] == "image/jpeg"
@@ -153,6 +154,45 @@ def test_live_stream_endpoints_reject_invalid_source_and_run_simulated(client, v
 
     stopped = client.post("/api/v1/live/stop").json()
     assert stopped["running"] is False and stopped["state"] == "idle"
+
+
+def test_live_stream_sanitizes_rtsp_credentials_and_marks_real_camera(client, monkeypatch):
+    from app.services import live_stream
+
+    # Verify credential injection & sanitization helpers directly
+    injected = live_stream._inject_credentials("rtsp://192.168.1.20:554/stream1", "admin", "p@ss:word/1")
+    assert injected == "rtsp://admin:p%40ss%3Aword%2F1@192.168.1.20:554/stream1"
+    sanitized = live_stream._sanitize_source(injected)
+    assert sanitized == "rtsp://192.168.1.20:554/stream1"
+    assert "admin" not in sanitized and "p@ss" not in sanitized and "p%40ss" not in sanitized
+
+    # Simulate an unreachable real camera and ensure secret credentials never leak into status or errors
+    monkeypatch.setattr(live_stream, "_probe_rtsp", lambda *a, **kw: False)
+    started = client.post(
+        "/api/v1/live/start",
+        json={
+            "source": "rtsp://192.168.1.99:554/h264",
+            "username": "camuser",
+            "password": "supersecretpassword",
+            "detection_mode": "person_only",
+        },
+    )
+    assert started.status_code == 200
+    assert started.json()["is_demo"] is False
+    assert "supersecretpassword" not in json.dumps(started.json())
+
+    deadline = time.time() + 5
+    st = {}
+    while time.time() < deadline:
+        st = client.get("/api/v1/live/status").json()
+        if st["state"] == "error":
+            break
+        time.sleep(0.1)
+    assert st["state"] == "error"
+    assert st["is_demo"] is False
+    assert "supersecretpassword" not in json.dumps(st)
+    assert "camuser" not in json.dumps(st)
+    assert "rtsp://192.168.1.99:554/h264" in (st.get("error") or "")
 
 
 def test_inspect_endpoint(client, tmp_path):
